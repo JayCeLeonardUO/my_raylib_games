@@ -708,6 +708,118 @@ static int l_glint_check(lua_State* L) {
   return 2;
 }
 
+// cloud([on]) -> on, splats, quads, bakes, update_ms, sheet_frames. Switch the splat cloud. splats is the sphere
+// count; quads, bakes and update_ms describe the probe mode's baked squares (see cloud_param("pixel_mode")).
+static int splat_toggle(lua_State* L, SplatCloud::System& c) {
+  if (lua_gettop(L) >= 1) {
+    c.p.enabled = lua_toboolean(L, 1) && SplatCloud::System::available();
+    if (lua_toboolean(L, 1) && !c.p.enabled)
+      LuaAPI::log("lua: cloud/grass: needs GL 4.3 compute, not available in this build");
+  }
+  lua_pushboolean(L, c.p.enabled);
+  lua_pushinteger(L, c.splat_count);
+  lua_pushinteger(L, c.quad_count);
+  lua_pushinteger(L, c.bake_count);
+  lua_pushnumber(L, c.compute_ms);
+  lua_pushinteger(L, c.sheet_valid ? c.sheet_baked : 0);
+  return 6;
+}
+
+// cloud_box([x, y, z, [hx, hy, hz]]) -> x, y, z, hx, hy, hz. Centre and half extent of the cloud's box.
+static int l_cloud(lua_State* L) { return splat_toggle(L, GameCtxAPI::cloud); }
+// grass([on]) -> the same as cloud(), for the grass (a second splat system; see grass_param).
+static int l_grass(lua_State* L) { return splat_toggle(L, GameCtxAPI::grass); }
+
+static int splat_box(lua_State* L, SplatCloud::System& sys) {
+  auto& p = sys.p;
+  if (lua_gettop(L) >= 3) {
+    p.center = {(float)luaL_checknumber(L, 1), (float)luaL_checknumber(L, 2), (float)luaL_checknumber(L, 3)};
+    if (lua_gettop(L) >= 6)
+      p.half_extent = {(float)luaL_checknumber(L, 4), (float)luaL_checknumber(L, 5),
+                       (float)luaL_checknumber(L, 6)};
+  }
+  lua_pushnumber(L, p.center.x);
+  lua_pushnumber(L, p.center.y);
+  lua_pushnumber(L, p.center.z);
+  lua_pushnumber(L, p.half_extent.x);
+  lua_pushnumber(L, p.half_extent.y);
+  lua_pushnumber(L, p.half_extent.z);
+  return 6;
+}
+
+// cloud_param([name], [value]) -> value. No arguments: list the names. Booleans are 0/1 or true/false.
+static int l_cloud_box(lua_State* L) { return splat_box(L, GameCtxAPI::cloud); }
+static int l_grass_box(lua_State* L) { return splat_box(L, GameCtxAPI::grass); }
+
+static int splat_param(lua_State* L, SplatCloud::System& c) {
+  if (lua_gettop(L) == 0) {
+    std::string names;
+    c.each_field([&](SplatCloud::System::Field& f) { names += std::string(names.empty() ? "" : ", ") + f.name; });
+    lua_pushstring(L, names.c_str());
+    return 1;
+  }
+  const char* name = luaL_checkstring(L, 1);
+  double v = 0.0;
+  if (!c.get_param(name, v)) {
+    LuaAPI::log(std::string("lua: cloud_param/grass_param: no setting named '") + name + "' (cloud_param() lists them)");
+    lua_pushnil(L);
+    return 1;
+  }
+  if (lua_gettop(L) >= 2) {
+    v = lua_isboolean(L, 2) ? (double)lua_toboolean(L, 2) : luaL_checknumber(L, 2);
+    c.set_param(name, v);
+    c.get_param(name, v);
+  }
+  lua_pushnumber(L, v);
+  return 1;
+}
+
+// cloud_ramp([r, g, b, ...]) -> steps. Set the pixelated cloud's colour ramp, dark to light (0-255 triples).
+static int l_cloud_param(lua_State* L) { return splat_param(L, GameCtxAPI::cloud); }
+// grass_param([name], [value]) -> value. The same settings as cloud_param, for the grass.
+static int l_grass_param(lua_State* L) { return splat_param(L, GameCtxAPI::grass); }
+
+static int splat_ramp(lua_State* L, SplatCloud::System& sys) {
+  auto& p = sys.p;
+  int n = lua_gettop(L) / 3;
+  if (n > 0) {
+    if (n > SplatCloud::MAX_RAMP) {
+      LuaAPI::log("lua: cloud_ramp: at most 8 colours, the rest are ignored");
+      n = SplatCloud::MAX_RAMP;
+    }
+    for (int i = 0; i < n; i++)
+      for (int c = 0; c < 3; c++)
+        p.ramp[i][c] = (float)luaL_checknumber(L, i * 3 + c + 1) / 255.0f;
+    p.ramp_count = n;
+  }
+  lua_pushinteger(L, p.ramp_count);
+  return 1;
+}
+
+static int l_cloud_ramp(lua_State* L) { return splat_ramp(L, GameCtxAPI::cloud); }
+static int l_grass_ramp(lua_State* L) { return splat_ramp(L, GameCtxAPI::grass); }
+
+// cloud_capture(). Pixelated cloud in pixel_mode 1 (capture camera): sample it again from where the camera is now.
+static int l_cloud_capture(lua_State*) {
+  GameCtxAPI::cloud.recapture();
+  return 0;
+}
+
+// cloud_export([path]) -> ok. Save the pixelated cloud's low-resolution image as a PNG.
+static int l_cloud_export(lua_State* L) {
+  const char* path = luaL_optstring(L, 1, "cloud_sprite.png");
+  lua_pushboolean(L, GameCtxAPI::cloud.export_pixels(path));
+  return 1;
+}
+
+// volumetric_fog([on]) -> on. The ray-marched fog drawn over the scene.
+static int l_volumetric_fog(lua_State* L) {
+  if (lua_gettop(L) >= 1)
+    GameCtxAPI::vfog_enabled = lua_toboolean(L, 1);
+  lua_pushboolean(L, GameCtxAPI::vfog_enabled);
+  return 1;
+}
+
 // particles([count]) -> count. Get or set how many tumbling triangles are drawn (0 hides them).
 static int l_particles(lua_State* L) {
   auto& ps = GameCtxAPI::particles;
@@ -779,6 +891,26 @@ inline const LuaAPI::Binding BINDINGS[] = {
      "run the compute shader and the CPU path on the same frame; -1 if no GPU"},
     {"particles", l_particles, "particles([count]) -> count",
      "how many tumbling triangle particles are drawn (one instanced call); 0 hides them"},
+    {"cloud", l_cloud, "cloud([on]) -> on, splats, quads, bakes, update_ms, sheet_frames",
+     "splat cloud: compute-shader SDF placing instanced spheres (desktop only); splats is last frame's count"},
+    {"cloud_box", l_cloud_box, "cloud_box([x, y, z, [hx, hy, hz]]) -> x, y, z, hx, hy, hz",
+     "centre and half extent of the box the cloud fills"},
+    {"cloud_param", l_cloud_param, "cloud_param([name], [value]) -> value",
+     "get/set one cloud setting (seed, blobs, cell_size, noise_amount, ...); no arguments lists the names"},
+    {"cloud_ramp", l_cloud_ramp, "cloud_ramp([r, g, b, ...]) -> steps",
+     "colour ramp of the pixelated cloud, dark to light, up to 8 colours (see cloud_param(\"pixelate\", true))"},
+    {"grass", l_grass, "grass([on]) -> on, splats, quads, bakes, update_ms, sheet_frames",
+     "SDF grass tufts, splatted and pixelated the same way as the cloud (a second splat system, shape 2)"},
+    {"grass_box", l_grass_box, "grass_box([x, y, z, [hx, hy, hz]]) -> x, y, z, hx, hy, hz",
+     "centre and half extent of the grass box; tufts stand on its bottom face, inside a circle"},
+    {"grass_param", l_grass_param, "grass_param([name], [value]) -> value",
+     "get/set one grass setting: the cloud_param names (tuft_height, tuft_spacing, noise_amount = sway, ...)"},
+    {"grass_ramp", l_grass_ramp, "grass_ramp([r, g, b, ...]) -> steps",
+     "colour ramp of the pixelated grass, roots to tips, up to 8 colours"},
+    {"cloud_capture", l_cloud_capture, "cloud_capture()",
+     "pixelated cloud in pixel_mode 1 (capture camera): sample the grid again from the camera's position"},
+    {"cloud_export", l_cloud_export, "cloud_export([path]) -> ok",
+     "save the pixelated cloud's low-resolution image as a PNG (default cloud_sprite.png)"},
     // --- camera ---
     {"camera", l_camera, "camera([x, y, z, [tx, ty, tz]]) -> pos, target",
      "get or set the camera position and look-at target"},
@@ -794,6 +926,7 @@ inline const LuaAPI::Binding BINDINGS[] = {
     {"fog", l_fog, "fog([on], [start], [density], [max]) -> on, start, density, max",
      "atmospheric fog: alpha = 1 - exp(-(depth - start) * density), capped at max, tinted over the frame"},
     {"fog_color", l_fog_color, "fog_color([r, g, b]) -> r, g, b", "get/set the fog tint (0-255)"},
+    {"volumetric_fog", l_volumetric_fog, "volumetric_fog([on]) -> on", "switch the ray-marched volumetric fog"},
     {"fog_sky", l_fog_sky, "fog_sky([on]) -> on", "also tint pixels where nothing was drawn"},
     {"bloom", l_bloom, "bloom([on], [intensity], [radius], [passes]) -> on, intensity, radius, passes",
      "glow around entities with the bloom trait (and the hovered one); radius in half-res texels"},

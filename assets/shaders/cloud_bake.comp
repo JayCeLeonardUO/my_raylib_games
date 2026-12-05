@@ -1,0 +1,55 @@
+#version 430
+// Splatted cloud, probe mode: turn one probe's image into quads, once.
+//
+// One invocation per texel of the probe image. A texel that hit the cloud is put back in the
+// world (its depth through the probe's inverse view-projection) and snapped to its cell of the
+// world lattice. The first texel, from any probe, to reach a cell appends one quad for it:
+// {cell centre, ramp band}. A bit per cell (Occupancy) records which cells are taken, so the
+// several probes that see the same piece of surface still produce one quad for it.
+//
+// Run once per probe, one after another. After that the quad list is all the draw needs; the
+// probe images are not looked at again until the cloud itself changes.
+layout(local_size_x = 8, local_size_y = 8) in;
+
+struct Quad {
+  vec4 pos_band; // xyz cell centre, w ramp band
+};
+layout(std430, binding = 3) writeonly buffer Quads { Quad quads[]; };
+layout(std430, binding = 4) buffer QuadCounter { uint quad_count; };
+layout(std430, binding = 5) buffer Occupancy { uint occupied[]; }; // 1 bit per lattice cell
+
+uniform sampler2D tex_color; // r = ramp band / 255, a = covered
+uniform sampler2D tex_depth;
+uniform ivec2 grid;        // probe image size
+uniform mat4 probe_inv;    // inverse view-projection of this probe
+uniform float snap;        // lattice cell size
+uniform ivec3 lattice_min; // lattice cell index of the occupancy buffer's first cell
+uniform ivec3 lattice_dim;
+uniform int max_quads;
+
+void main() {
+  ivec2 texel = ivec2(gl_GlobalInvocationID.xy);
+  if (any(greaterThanEqual(texel, grid)))
+    return;
+  vec4 c = texelFetch(tex_color, texel, 0);
+  if (c.a < 0.5)
+    return; // this texel missed the cloud
+
+  float depth = texelFetch(tex_depth, texel, 0).r;
+  vec2 ndc = (vec2(texel) + 0.5) / vec2(grid) * 2.0 - 1.0;
+  vec4 w = probe_inv * vec4(ndc, depth * 2.0 - 1.0, 1.0);
+  ivec3 cell = ivec3(floor(w.xyz / w.w / snap));
+
+  ivec3 l = cell - lattice_min;
+  if (any(lessThan(l, ivec3(0))) || any(greaterThanEqual(l, lattice_dim)))
+    return;
+  uint index = uint(l.x + lattice_dim.x * (l.y + lattice_dim.y * l.z));
+  uint bit = 1u << (index & 31u);
+  if ((atomicOr(occupied[index >> 5], bit) & bit) != 0u)
+    return; // an earlier texel already made this cell's quad
+
+  uint q = atomicAdd(quad_count, 1u);
+  if (q >= uint(max_quads))
+    return;
+  quads[q].pos_band = vec4((vec3(cell) + 0.5) * snap, floor(c.r * 255.0 + 0.5));
+}

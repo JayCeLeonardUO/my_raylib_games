@@ -1,0 +1,231 @@
+#version 430
+// Splatted cloud, step 1: decide where the splats go (desktop only, GL 4.3 compute).
+//
+// One invocation per cell of a 3D grid laid over the cloud's bounding box. Each cell evaluates
+// the cloud SDF at a jittered point inside itself; if that point is inside the surface the cell
+// appends one splat (position, radius, surface normal, ramp band) to the Splats buffer. The count lives in
+// its own one-uint buffer and is bumped with atomicAdd, so the output is a packed list.
+// cloud_splat.vs then reads the same buffer by gl_InstanceID; nothing goes back to the CPU
+// except the count.
+layout(local_size_x = 4, local_size_y = 4, local_size_z = 4) in;
+
+struct Splat {
+  vec4 pos_radius;   // xyz world position, w sphere radius
+  vec4 normal_band;  // xyz SDF gradient (outward), w ramp band for the pixelated cloud
+};
+layout(std430, binding = 1) writeonly buffer Splats { Splat splats[]; };
+layout(std430, binding = 2) buffer Counter { uint splat_count; };
+
+uniform ivec3 grid_dim;
+uniform vec3 box_min;
+uniform float cell_size;
+uniform int max_splats;
+
+uniform int shape;         // 0 = blobs with a flat underside, 1 = donut, 2 = grass tufts
+// grass (shape 2): tufts of long tapered blades on a jittered grid, swayed by the same brownian
+// noise the cloud uses (noise_freq = size of the gusts, noise_amp = how far they bend the blades,
+// noise_offset = where the gusts have flowed to)
+uniform float ground_y;
+uniform float patch_radius; // tufts grow inside this circle round cloud_center, shorter near its edge
+uniform float tuft_spacing;
+uniform float tuft_height;
+uniform int tuft_blades;
+uniform float blade_radius; // at the root; blades taper to a point
+uniform float tuft_spread;  // how far blades lean out of the tuft, as a fraction of their height
+uniform vec2 wind_dir;      // xz, normalized: the way the gusts push
+uniform vec3 cloud_center; // donut centre
+uniform float donut_major; // ring radius
+uniform float donut_minor; // tube radius
+uniform mat4 donut_rot;    // world -> donut space (tilt and spin); rotation only
+uniform vec4 blobs[16]; // xyz centre, w radius
+uniform int blob_count;
+uniform float blob_smooth; // smooth-union radius between blobs
+uniform float squash;      // >1 flattens the blobs vertically
+uniform float base_y;      // flat underside
+uniform float noise_amp;
+uniform float noise_freq;
+uniform vec3 noise_offset; // wind * time
+
+uniform float radius_scale; // splat radius in cells
+uniform float shell_cells;  // <= 0: fill the whole volume; else only this many cells below the surface
+
+// pixelated cloud: each splat's ramp colour is chosen here, in the world, from things that do not
+// involve the camera. The draw pass only looks the colour up, so no camera move can change it.
+uniform vec3 sun_dir;       // towards the sun, normalized
+uniform float shade_bottom; // height range the underside darkening runs over
+uniform float shade_top;
+uniform int ramp_count;
+uniform float dither;       // 0 = hard bands, 1 = neighbouring bands fully mixed
+uniform float shade_smooth; // SDF step for the shading normal, in cells: larger = broader bands
+
+// ---- noise ----
+
+float hash13(vec3 p) {
+  p = fract(p * 0.1031);
+  p += dot(p, p.zyx + 31.32);
+  return fract((p.x + p.y) * p.z);
+}
+
+float value_noise(vec3 p) {
+  vec3 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  float a = mix(mix(hash13(i), hash13(i + vec3(1, 0, 0)), f.x),
+                mix(hash13(i + vec3(0, 1, 0)), hash13(i + vec3(1, 1, 0)), f.x), f.y);
+  float b = mix(mix(hash13(i + vec3(0, 0, 1)), hash13(i + vec3(1, 0, 1)), f.x),
+                mix(hash13(i + vec3(0, 1, 1)), hash13(i + vec3(1, 1, 1)), f.x), f.y);
+  return mix(a, b, f.z);
+}
+
+float fbm(vec3 p) {
+  float s = 0.0, a = 0.5;
+  for (int i = 0; i < 4; i++) {
+    s += a * value_noise(p);
+    p = p * 2.02 + 17.3;
+    a *= 0.5;
+  }
+  return s / 0.9375; // 0..1
+}
+
+float hash12(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
+}
+
+// ---- grass ----
+
+vec3 grass_info; // of the nearest blade: x = 0 root .. 1 tip, y = per-tuft random, z = gust -1..1
+
+/// Negative inside a blade. A blade's centre line at height fraction h is
+/// root + (lean * h + bend * h^2) * height, so the gust bends tips most and leaves roots planted.
+/// The distance is horizontal only: wrong for the tip caps, fine for placing splats.
+float grass_sdf(vec3 p) {
+  grass_info = vec3(0.0);
+  float y = p.y - ground_y;
+  float d = 0.5;
+  if (y < 0.0 || y > tuft_height)
+    return d;
+  float sway_max = 1.45 * noise_amp;
+  ivec2 base = ivec2(floor(p.xz / tuft_spacing));
+  for (int j = -2; j <= 2; j++)
+    for (int i = -2; i <= 2; i++) {
+      vec2 cell = vec2(base + ivec2(i, j));
+      vec2 root = (cell + 0.2 + 0.6 * vec2(hash12(cell + 3.1), hash12(cell + 7.7))) * tuft_spacing;
+      float edge = 1.0 - length(root - cloud_center.xz) / patch_radius;
+      if (edge <= 0.0)
+        continue;
+      float height = tuft_height * (0.6 + 0.4 * hash12(cell + 11.3)) * smoothstep(0.0, 0.3, edge);
+      float h = y / max(height, 0.001);
+      if (h > 1.0)
+        continue;
+      vec2 rel = p.xz - root;
+      float reach = (tuft_spread * h + sway_max * h * h) * height + blade_radius;
+      if (dot(rel, rel) > reach * reach)
+        continue;
+      // the sway: two taps of the brownian noise at the tuft's root, one along the wind, one across
+      vec3 np = vec3(root.x, 0.0, root.y) * noise_freq + noise_offset;
+      float s1 = clamp((fbm(np) - 0.5) * 4.0, -1.0, 1.0);
+      float s2 = clamp((fbm(np + vec3(31.7, 5.1, 17.3)) - 0.5) * 4.0, -1.0, 1.0);
+      vec2 bend = (wind_dir * (0.35 + s1) + vec2(-wind_dir.y, wind_dir.x) * s2 * 0.5) * noise_amp;
+      float tuft_rand = hash12(cell + 19.1);
+      for (int k = 0; k < tuft_blades; k++) {
+        float fk = float(k);
+        float a = 6.2832 * (fk + hash12(cell + fk * 1.9 + 0.5)) / float(tuft_blades);
+        float lean = tuft_spread * (0.3 + 0.7 * hash12(cell + fk * 4.7 + 2.0));
+        float hk = h / (0.65 + 0.35 * hash12(cell + fk * 2.3 + 6.0)); // blades differ in length
+        if (hk > 1.0)
+          continue;
+        vec2 c = (vec2(cos(a), sin(a)) * lean * hk + bend * hk * hk) * height;
+        float dd = length(rel - c) - blade_radius * (1.0 - 0.9 * hk);
+        if (dd < d) {
+          d = dd;
+          grass_info = vec3(hk, tuft_rand, s1);
+        }
+      }
+    }
+  return d;
+}
+
+// ---- the cloud ----
+
+float smin(float a, float b, float k) {
+  float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0);
+  return mix(b, a, h) - k * h * (1.0 - h);
+}
+
+float smax(float a, float b, float k) { return -smin(-a, -b, k); }
+
+/// Negative inside the cloud. Not an exact distance (squash + noise), close enough to place splats.
+float cloud_sdf(vec3 p) {
+  if (shape == 2)
+    return grass_sdf(p);
+  float d = 1e9;
+  vec3 noise_p = p;
+  if (shape == 1) {
+    // torus: distance to a ring of radius donut_major in the donut's own xz plane. The noise
+    // is looked up in donut space too, so the lumps turn with the donut instead of it turning
+    // through fixed lumps.
+    vec3 q = (donut_rot * vec4(p - cloud_center, 0.0)).xyz;
+    d = length(vec2(length(q.xz) - donut_major, q.y)) - donut_minor;
+    noise_p = q + cloud_center;
+  } else {
+    for (int i = 0; i < blob_count; i++) {
+      vec3 q = (p - blobs[i].xyz) * vec3(1.0, squash, 1.0);
+      d = smin(d, length(q) - blobs[i].w, blob_smooth);
+    }
+    d = smax(d, base_y - p.y, 0.6);
+  }
+  d += noise_amp * (fbm(noise_p * noise_freq + noise_offset) * 2.0 - 1.0);
+  return d;
+}
+
+vec3 cloud_normal(vec3 p, float h) {
+  const vec2 e = vec2(1.0, -1.0);
+  return normalize(e.xyy * cloud_sdf(p + e.xyy * h) + e.yyx * cloud_sdf(p + e.yyx * h) +
+                   e.yxy * cloud_sdf(p + e.yxy * h) + e.xxx * cloud_sdf(p + e.xxx * h));
+}
+
+void main() {
+  ivec3 cell = ivec3(gl_GlobalInvocationID);
+  if (any(greaterThanEqual(cell, grid_dim)))
+    return;
+
+  // jitter inside the cell so the grid does not show; fixed per cell, so it does not swim
+  vec3 c = vec3(cell);
+  vec3 jitter = vec3(hash13(c + 1.7), hash13(c + 5.3), hash13(c + 9.1));
+  vec3 p = box_min + (c + 0.15 + 0.7 * jitter) * cell_size;
+
+  float d = cloud_sdf(p);
+  // blades get thinner than a grid cell, where a single sample per cell would mostly miss them:
+  // for grass, a sample within half a cell of a blade counts, so every blade is caught along its length
+  if (d >= (shape == 2 ? cell_size * 0.5 : 0.0))
+    return;
+  vec3 blade = grass_info; // before the normals overwrite it
+  float depth = -d / cell_size;
+  if (shell_cells > 0.0 && depth > shell_cells)
+    return; // buried: nothing can see it
+
+  uint idx = atomicAdd(splat_count, 1u);
+  if (idx >= uint(max_splats))
+    return;
+
+  float r = cell_size * radius_scale * (0.75 + 0.5 * hash13(c + 13.7));
+  splats[idx].pos_radius = vec4(p, r);
+
+  // ramp band: the same light as cloud_splat.fs (wrapped lambert, darker underside), but taken
+  // once at the splat with a wide-step normal so neighbouring splats agree with each other
+  vec3 n = cloud_normal(p, cell_size * shade_smooth);
+  float wrap = dot(n, sun_dir) * 0.5 + 0.5;
+  float height = clamp((p.y - shade_bottom) / max(shade_top - shade_bottom, 0.001), 0.0, 1.0);
+  float light = (0.35 + 0.65 * wrap * wrap) * mix(0.6, 1.0, height);
+  float t = pow(clamp((light - 0.2) / 0.8, 0.0, 1.0), 1.8) * float(ramp_count);
+  if (shape == 2) // grass: dark roots to light tips, each tuft its own shade, gusts show as lighter waves
+    t = clamp(mix(0.1, 0.95, blade.x) * (0.8 + 0.2 * blade.y) + 0.12 * blade.z, 0.0, 1.0) * float(ramp_count);
+  // dither by world cell, so the pattern is fixed in the world as well
+  const float bayer[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0,
+                                    3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
+  t += ((bayer[(cell.x & 3) + ((cell.y + cell.z) & 3) * 4] + 0.5) / 16.0 - 0.5) * dither;
+  float band = float(clamp(int(floor(t)), 0, ramp_count - 1));
+
+  splats[idx].normal_band = vec4(cloud_normal(p, cell_size * 0.5), band);
+}

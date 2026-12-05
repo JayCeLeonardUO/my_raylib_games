@@ -242,6 +242,11 @@ add_game(blender_glb_zoo)
 # GLB Hotload Viewer
 add_game(glb_hotload)
 
+# Splatted cloud POC: compute-shader SDF + instanced spheres. Desktop only (GL 4.3 compute).
+if(NOT EMSCRIPTEN)
+  add_game(splat_cloud)
+endif()
+
 
 # ============================================================================
 # TESTS

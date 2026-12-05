@@ -21,6 +21,7 @@ exit
 #include "../../mylibs/model_api.hpp"
 #include "../../mylibs/normal_map_utils.hpp"
 #include "../../mylibs/render_api.hpp"
+#include "../../mylibs/splat_cloud.hpp"
 #include "../../mylibs/sun_glints.hpp"
 #include "../../mylibs/three_point_light_api.hpp"
 #include "../../mylibs/triangle_particles.hpp"
@@ -217,7 +218,11 @@ inline Camera3D default_camera() {
 
 // Level files: Lua scripts that build a scene. See load_pending_level().
 inline constexpr const char* LEVEL_DIR = "assets/level_file";
-inline constexpr const char* DEFAULT_LEVEL = "poker.lua";
+#if defined(__EMSCRIPTEN__)
+inline constexpr const char* DEFAULT_LEVEL = "poker.lua"; // the donut needs compute shaders (desktop only)
+#else
+inline constexpr const char* DEFAULT_LEVEL = "donut.lua";
+#endif
 
 struct State {
   EntityList entities;
@@ -274,6 +279,8 @@ inline void init_ground() { // TODO: move things like this into procedural_asset
 // ---- tumbling triangle particles, one instanced draw, lit by the same shader ----
 inline TriangleParticles::System particles;
 inline SunGlints::System glints; // compute-shader sun glints over the particles
+inline SplatCloud::System cloud; // compute-shader SDF cloud drawn as instanced spheres; level state
+inline SplatCloud::System grass; // the same system with shape 2 (grass tufts); set up by a level
 
 inline void unload_ground() {
   ground.materials[0].maps[MATERIAL_MAP_NORMAL].texture = Texture2D{0}; // owned below
@@ -754,6 +761,8 @@ inline void reset_level() {
   ctx.click_anim_speed = 1.0f;
   ctx.click_anim_scale = 1.0f;
   ctx.camera = default_camera();
+  grass.reset();
+  cloud.reset(); // a level turns the cloud on if it wants one
 
   game_reset();
 
@@ -1343,6 +1352,11 @@ inline void update() {
     gbuffer_drawn = true;
   }
 
+  // splat cloud, step 1: the compute shader fills the splat buffer (no-op while disabled).
+  // In pixelated mode it also renders the cloud to its low-resolution target here.
+  cloud.compute(GetFrameTime(), ctx.camera);
+  grass.compute(GetFrameTime(), ctx.camera);
+
   RenderAPI::layer_start(RenderLayer::Background, ctx.camera);
   ThreePointLight::begin_frame(ctx.camera);
   ThreePointLight::draw_model(ground,
@@ -1377,6 +1391,8 @@ inline void update() {
   particles.draw();
   if (glints.show_sun)
     glints.draw_sun_marker();
+  grass.draw();
+  cloud.draw(); // splat cloud, step 2: instanced spheres, or the pixelated image of them
   for (auto& e : ctx.entities) {
 
     if (!e.render.visible || !e.model.valid()) {
@@ -2050,6 +2066,16 @@ inline void draw_imgui() {
       glints.draw_imgui();
     }
 
+    if (ImGui::CollapsingHeader("Splat Cloud")) {
+      cloud.draw_imgui();
+    }
+
+    if (ImGui::CollapsingHeader("Splat Grass")) {
+      ImGui::PushID("splat_grass");
+      grass.draw_imgui();
+      ImGui::PopID();
+    }
+
     if (ImGui::CollapsingHeader("Three-Point Lighting", ImGuiTreeNodeFlags_DefaultOpen)) {
       ThreePointLight::draw_imgui();
       int lit_count = 0;
@@ -2298,6 +2324,8 @@ int main() {
   GameCtxAPI::clear_entities();
   AnimationRegistry::unload_all();
   GameCtxAPI::glints.unload();
+  GameCtxAPI::cloud.unload();
+  GameCtxAPI::grass.unload();
   GameCtxAPI::particles.unload();
   GameCtxAPI::unload_ground();
   ThreePointLight::shutdown();
