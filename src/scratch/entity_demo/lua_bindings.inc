@@ -799,6 +799,31 @@ static int splat_ramp(lua_State* L, SplatCloud::System& sys) {
 static int l_cloud_ramp(lua_State* L) { return splat_ramp(L, GameCtxAPI::cloud); }
 static int l_grass_ramp(lua_State* L) { return splat_ramp(L, GameCtxAPI::grass); }
 
+// cloud_baked([path]) -> path, frames, quads. Name the baked quad file this cloud uses when it is drawn
+// from a file: always on the web build, on desktop with cloud_param("use_baked", true).
+static int splat_baked(lua_State* L, SplatCloud::System& c) {
+  if (lua_gettop(L) >= 1) {
+    c.baked_path = luaL_checkstring(L, 1);
+    c.baked_failed = false;
+  }
+  lua_pushstring(L, c.baked_path.c_str());
+  lua_pushinteger(L, c.baked_loaded_path.empty() ? 0 : c.baked_frames);
+  lua_pushinteger(L, c.baked_loaded_path.empty() ? 0 : c.sheet_total);
+  return 3;
+}
+static int l_cloud_baked(lua_State* L) { return splat_baked(L, GameCtxAPI::cloud); }
+static int l_grass_baked(lua_State* L) { return splat_baked(L, GameCtxAPI::grass); }
+
+// cloud_bake_save([path]) -> bytes. Desktop: write what is baked now (still, or the whole sprite sheet)
+// to the file; default is the one named with cloud_baked. 0 = nothing written (see the log).
+static int splat_bake_save(lua_State* L, SplatCloud::System& c) {
+  const char* path = luaL_optstring(L, 1, c.baked_path.c_str());
+  lua_pushinteger(L, path[0] ? c.save_baked(path) : 0);
+  return 1;
+}
+static int l_cloud_bake_save(lua_State* L) { return splat_bake_save(L, GameCtxAPI::cloud); }
+static int l_grass_bake_save(lua_State* L) { return splat_bake_save(L, GameCtxAPI::grass); }
+
 // cloud_capture(). Pixelated cloud in pixel_mode 1 (capture camera): sample it again from where the camera is now.
 static int l_cloud_capture(lua_State*) {
   GameCtxAPI::cloud.recapture();
@@ -907,6 +932,12 @@ inline const LuaAPI::Binding BINDINGS[] = {
      "get/set one grass setting: the cloud_param names (tuft_height, tuft_spacing, noise_amount = sway, ...)"},
     {"grass_ramp", l_grass_ramp, "grass_ramp([r, g, b, ...]) -> steps",
      "colour ramp of the pixelated grass, roots to tips, up to 8 colours"},
+    {"cloud_baked", l_cloud_baked, "cloud_baked([path]) -> path, frames, quads",
+     "the baked quad file the cloud is drawn from on the web (and on desktop with cloud_param(\"use_baked\", true))"},
+    {"grass_baked", l_grass_baked, "grass_baked([path]) -> path, frames, quads", "the same for the grass"},
+    {"cloud_bake_save", l_cloud_bake_save, "cloud_bake_save([path]) -> bytes",
+     "desktop: save the cloud's baked quads (still or whole sprite sheet) to its baked file"},
+    {"grass_bake_save", l_grass_bake_save, "grass_bake_save([path]) -> bytes", "the same for the grass"},
     {"cloud_capture", l_cloud_capture, "cloud_capture()",
      "pixelated cloud in pixel_mode 1 (capture camera): sample the grid again from the camera's position"},
     {"cloud_export", l_cloud_export, "cloud_export([path]) -> ok",

@@ -48,6 +48,11 @@ cloud_param("pixel_scale", 1.75) -- big enough that no gaps show between lattice
 cloud_param("pixel_world", 0.25)
 cloud_ramp(84, 94, 122, 125, 135, 161, 171, 179, 196, 214, 219, 230, 250, 250, 250)
 
+-- The web build cannot bake (no compute shaders in WebGL 2); it draws the quads saved in this
+-- file. After changing any shape setting above, re-save on desktop once the picture has settled:
+--   cloud_bake_save()   and   grass_bake_save()
+-- cloud_param("use_baked", true) shows on desktop exactly what the web will show.
+cloud_baked("assets/baked/donut_cloud.quads")
 cloud(true)
 
 -- grass: long tufts under the donut. The same pipeline as the cloud (SDF in the compute shader ->
@@ -79,6 +84,7 @@ grass_param("pixel_scale", 1.15)
 grass_param("dither", 0.3)
 grass_param("animate", true)
 grass_ramp(28, 58, 44, 44, 92, 52, 78, 132, 60, 128, 172, 74, 186, 208, 104)
+grass_baked("assets/baked/donut_grass.quads")
 grass(true)
 
 light_scheme("Studio Neutral")

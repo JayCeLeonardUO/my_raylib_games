@@ -218,11 +218,7 @@ inline Camera3D default_camera() {
 
 // Level files: Lua scripts that build a scene. See load_pending_level().
 inline constexpr const char* LEVEL_DIR = "assets/level_file";
-#if defined(__EMSCRIPTEN__)
-inline constexpr const char* DEFAULT_LEVEL = "poker.lua"; // the donut needs compute shaders (desktop only)
-#else
-inline constexpr const char* DEFAULT_LEVEL = "donut.lua";
-#endif
+inline constexpr const char* DEFAULT_LEVEL = "donut.lua"; // on the web its cloud and grass come from assets/baked
 
 struct State {
   EntityList entities;

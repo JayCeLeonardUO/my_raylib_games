@@ -47,7 +47,15 @@
 extern "C" {
 extern void (*glad_glMemoryBarrier)(unsigned int barriers);
 }
+#else
+// Web build: WebGL 2 has no compute shaders, so nothing is baked there. The desktop build
+// saves its baked quads to a file (save_baked) and the web build loads and draws that file
+// (load_baked). Only the baked probe squares exist on the web; the smooth spheres and the
+// other pixel modes need the splats on the drawing side and stay desktop-only.
+#include <GLES3/gl3.h>
 #endif
+#include <cstdint>
+#include <string>
 
 namespace SplatCloud {
 
@@ -117,6 +125,7 @@ struct Params {
   int sheet_frames = 24;  // frames in the loop
   int sheet_fps = 12;     // playback rate; one loop lasts sheet_frames / sheet_fps seconds
   int sheet_hold = -1;    // >= 0: show this frame and stop playing (for inspecting)
+  bool use_baked = false; // desktop: draw the baked file (what the web build shows) and bake nothing
   int pixel_size = 6;        // PIXEL_SCREEN / PIXEL_CAPTURE: screen pixels per grid cell
   int ramp_count = 5;
   float ramp[MAX_RAMP][3] = {{0.33f, 0.37f, 0.48f}, {0.49f, 0.53f, 0.63f}, {0.67f, 0.70f, 0.77f},
@@ -164,6 +173,15 @@ struct System {
   float sheet_clock = 0.0f;
   int bake_count = 0;                        // how many times it has baked (for the panel / tests)
   double compute_ms = 0.0, bake_ms = 0.0;    // CPU-side time of the last compute() / the last bake
+  // web build: the quads live in a vertex buffer, read as a per-instance attribute
+  unsigned web_vao = 0, web_vbo = 0, web_plain_vao = 0;
+  int web_quad_loc = 0;
+  // baked file: the quad sheet saved by the desktop build, drawn without any baking
+  std::string baked_path;        // the file this cloud uses when it draws from a baked file
+  std::string baked_loaded_path; // what is in the quad buffer now ("" = not a baked file)
+  bool baked_failed = false;     // baked_path could not be loaded; do not retry every frame
+  int baked_frames = 0, baked_bytes = 0;
+  uint32_t baked_hash = 0;       // content_hash() of the settings the file was baked from
   float rank_bias = 0.0f;                    // PIXEL_PROBES: NDC depth per lattice rank, this frame
   Matrix capture_vp = {0};         // view * projection pixel_rt was rendered with this frame
   Vector3 sprite_right = {0}, sprite_up = {0}; // PIXEL_PINNED: the quad's half-size axes
@@ -177,7 +195,7 @@ struct System {
 
   static bool available() {
 #if defined(__EMSCRIPTEN__)
-    return false;
+    return true; // draws baked files only: see load_baked()
 #else
     return rlGetVersion() == RL_OPENGL_43;
 #endif
@@ -205,6 +223,8 @@ struct System {
     capture_valid = false;
     bake_valid = false;
     sheet_valid = false;
+    baked_path.clear();
+    baked_failed = false;
   }
 
   /// PIXEL_PROBES: throw the baked quads away; they are rebuilt on the next frame.
@@ -285,7 +305,24 @@ struct System {
     sphere = GenMeshSphere(1.0f, 6, 10); // low poly: there are tens of thousands of them
     ready = true;
 #else
-    failed = true;
+    quad_shader = load_web_shader("assets/shaders/cloud_quad_web.vs", "assets/shaders/cloud_pixel_world.fs");
+    composite_shader = load_web_shader("assets/shaders/cloud_pixel.vs", "assets/shaders/cloud_sprite.fs");
+    if (quad_shader.id == rlGetShaderIdDefault() || composite_shader.id == rlGetShaderIdDefault()) {
+      TraceLog(LOG_WARNING, "SPLAT_CLOUD: web shaders failed to load");
+      failed = true;
+      return false;
+    }
+    // the quads of every baked frame, back to back, as a per-instance attribute
+    web_quad_loc = rlGetLocationAttrib(quad_shader.id, "quad");
+    web_vao = rlLoadVertexArray();
+    rlEnableVertexArray(web_vao);
+    web_vbo = rlLoadVertexBuffer(nullptr, quad_capacity * 4 * (int)sizeof(float), true);
+    rlSetVertexAttribute((unsigned)web_quad_loc, 4, RL_FLOAT, false, 16, 0);
+    rlEnableVertexAttribute((unsigned)web_quad_loc);
+    rlSetVertexAttributeDivisor((unsigned)web_quad_loc, 1);
+    rlDisableVertexArray();
+    web_plain_vao = rlLoadVertexArray(); // for the full-screen triangle, which reads no attributes
+    ready = true;
 #endif
     return ready;
   }
@@ -317,6 +354,16 @@ struct System {
     unload_pixel_target();
     if (sphere.vaoId)
       UnloadMesh(sphere);
+#else
+    if (ready) {
+      UnloadShader(composite_shader);
+      UnloadShader(quad_shader);
+      rlUnloadVertexBuffer(web_vbo);
+      rlUnloadVertexArray(web_vao);
+      rlUnloadVertexArray(web_plain_vao);
+    }
+    unload_pixel_target();
+    web_reset();
 #endif
     ssbo_splats = ssbo_count = compute_prog = 0;
     ssbo_quads = ssbo_quad_count = ssbo_occupancy = bake_prog = 0;
@@ -341,6 +388,12 @@ struct System {
       splat_count = wanted_count = 0;
       return;
     }
+    if (uses_baked()) {
+      compute_baked(dt, cam);
+      return;
+    }
+    baked_loaded_path.clear(); // baking here again: the quad buffer no longer holds the file
+    baked_failed = false;
 #if !defined(__EMSCRIPTEN__)
     if (p.animate)
       time += dt;
@@ -443,10 +496,301 @@ struct System {
       rlSetClipPlanes(scene_near, scene_far);
       pixel_drawn = true;
     }
-#else
-    (void)dt;
-    (void)cam;
 #endif
+  }
+
+  /// A vertex array that reads no attributes, for shaders that build their shape from gl_VertexID.
+  unsigned plain_vao() const {
+#if defined(__EMSCRIPTEN__)
+    return web_plain_vao;
+#else
+    return sphere.vaoId;
+#endif
+  }
+
+  void web_reset() {
+    web_vao = web_vbo = web_plain_vao = 0;
+    baked_loaded_path.clear();
+    baked_failed = false;
+  }
+
+#if defined(__EMSCRIPTEN__)
+  /// The cloud's shaders carry a desktop "#version 430" line; the web wants the ES 3.00 header.
+  static Shader load_web_shader(const char* vs_path, const char* fs_path) {
+    auto read = [](const char* path) {
+      std::string src;
+      if (char* text = LoadFileText(path)) {
+        src = text;
+        UnloadFileText(text);
+      }
+      const std::string desktop = "#version 430";
+      if (src.compare(0, desktop.size(), desktop) == 0)
+        src = std::string("#version 300 es\nprecision highp float;\nprecision highp int;\n"
+                          "precision highp sampler2D;") + src.substr(desktop.size());
+      return src;
+    };
+    std::string vs = read(vs_path), fs = read(fs_path);
+    if (vs.empty() || fs.empty())
+      return LoadShaderFromMemory(nullptr, nullptr);
+    return LoadShaderFromMemory(vs.c_str(), fs.c_str());
+  }
+
+  /// WebGL 2 wants the sized DEPTH_COMPONENT24; rlLoadTextureDepth asks for the unsized one.
+  static unsigned web_depth_texture(int w, int h) {
+    GLuint id = 0;
+    glGenTextures(1, &id);
+    glBindTexture(GL_TEXTURE_2D, id);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, w, h, 0, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, nullptr);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glBindTexture(GL_TEXTURE_2D, 0);
+    return id;
+  }
+
+#endif
+
+  /// True when this cloud is drawn from its baked file instead of being baked here. Always on
+  /// the web (nothing can bake there); on desktop only when asked, to see what the web will show.
+  bool uses_baked() const {
+#if defined(__EMSCRIPTEN__)
+    return true;
+#else
+    return p.use_baked;
+#endif
+  }
+
+  /// A hash of every setting that changes which quads a bake produces. Stored in the baked file,
+  /// so a file made from other settings than the level now has can be pointed out.
+  uint32_t content_hash() {
+    static const char* const look_only[] = {"use_baked", "sheet_hold", "sheet_fps", "pixel_scale", "show_box", "color_r",
+                                            "color_g",   "color_b",    "normal_blend", "pixel_size", "pixelate", "pixel_mode",
+                                            "probe_snap", "sheet"};
+    uint32_t h = 2166136261u;
+    auto mix = [&h](double v) {
+      float f = (float)v;
+      unsigned char b[4];
+      std::memcpy(b, &f, 4);
+      for (unsigned char c : b)
+        h = (h ^ c) * 16777619u;
+    };
+    for (float v : {p.center.x, p.center.y, p.center.z, p.half_extent.x, p.half_extent.y, p.half_extent.z})
+      mix(v);
+    each_field([&](Field& fd) {
+      for (const char* name : look_only)
+        if (std::strcmp(fd.name, name) == 0)
+          return;
+      mix(fd.kind == Kind::Float ? *(float*)fd.ptr : fd.kind == Kind::Int ? *(int*)fd.ptr : *(bool*)fd.ptr);
+    });
+    return h;
+  }
+
+  /// Header of a baked file. After it: `frames` ints (quads per frame), an int (compressed size),
+  /// then the DEFLATE-compressed quads, 4 bytes each: cell x, y, z relative to `origin`
+  /// (bits[0], bits[1], bits[2] bits wide) and the ramp band in the top 3 bits.
+  struct BakedHeader {
+    char magic[4];     // "SPQ1"
+    float snap;        // lattice cell size the quads sit on
+    int origin[3];     // lattice cell index of packed coordinate 0
+    int bits[3];
+    int frames;
+    uint32_t settings; // content_hash() when it was saved
+  };
+
+  /// Desktop: write the baked quads (the still bake, or the whole sprite sheet) to a file.
+  /// @return bytes written, 0 on failure (nothing baked yet, sheet still filling, ...).
+  int save_baked(const char* path) {
+#if !defined(__EMSCRIPTEN__)
+    bool moving = p.animate || p.donut_spin != 0.0f;
+    int frames = 0;
+    std::vector<int> first, num;
+    if (p.use_baked || !ready) {
+      TraceLog(LOG_WARNING, "SPLAT_CLOUD: save_baked: showing a baked file (or not running): nothing fresh to save");
+      return 0;
+    }
+    if (moving && p.sheet) {
+      int want = std::clamp(p.sheet_frames, 2, MAX_SHEET_FRAMES);
+      if (!sheet_valid || sheet_baked < want) {
+        TraceLog(LOG_WARNING, "SPLAT_CLOUD: save_baked: the sprite sheet is not complete yet (%d of %d frames)", sheet_baked, want);
+        return 0;
+      }
+      frames = sheet_baked;
+      first.assign(sheet_first, sheet_first + frames);
+      num.assign(sheet_num, sheet_num + frames);
+    } else if (bake_valid && !moving) {
+      frames = 1;
+      first = {0};
+      num = {quad_count};
+    } else {
+      TraceLog(LOG_WARNING, "SPLAT_CLOUD: save_baked: nothing baked (needs pixelate, pixel_mode 3, probe_snap; "
+                            "an animated cloud needs the sheet on)");
+      return 0;
+    }
+    int total = 0;
+    for (int i = 0; i < frames; i++)
+      total = std::max(total, first[i] + num[i]);
+    if (total <= 0)
+      return 0;
+    std::vector<float> quads((size_t)total * 4);
+    rlReadShaderBuffer(ssbo_quads, quads.data(), (unsigned)total * 16, 0);
+
+    BakedHeader hd = {};
+    std::memcpy(hd.magic, "SPQ1", 4);
+    hd.snap = p.pixel_world;
+    hd.frames = frames;
+    hd.settings = content_hash();
+    auto cell_of = [&](float v) { return (int)std::lround(v / hd.snap - 0.5f); };
+    int lo[3] = {INT32_MAX, INT32_MAX, INT32_MAX}, hi[3] = {INT32_MIN, INT32_MIN, INT32_MIN};
+    for (int i = 0; i < total; i++)
+      for (int a = 0; a < 3; a++) {
+        int c = cell_of(quads[(size_t)i * 4 + a]);
+        lo[a] = std::min(lo[a], c), hi[a] = std::max(hi[a], c);
+      }
+    int bit_sum = 0;
+    for (int a = 0; a < 3; a++) {
+      hd.origin[a] = lo[a];
+      hd.bits[a] = 1;
+      while ((1 << hd.bits[a]) <= hi[a] - lo[a])
+        hd.bits[a]++;
+      bit_sum += hd.bits[a];
+    }
+    if (bit_sum > 29) {
+      TraceLog(LOG_WARNING, "SPLAT_CLOUD: save_baked: the cloud spans too many lattice cells to pack (%d bits, 29 max)", bit_sum);
+      return 0;
+    }
+    std::vector<uint32_t> packed((size_t)total);
+    for (int i = 0; i < total; i++) {
+      const float* q = &quads[(size_t)i * 4];
+      uint32_t x = (uint32_t)(cell_of(q[0]) - lo[0]), y = (uint32_t)(cell_of(q[1]) - lo[1]), z = (uint32_t)(cell_of(q[2]) - lo[2]);
+      uint32_t band = (uint32_t)std::clamp((int)q[3], 0, 7);
+      packed[(size_t)i] = x | (y << hd.bits[0]) | (z << (hd.bits[0] + hd.bits[1])) | (band << 29);
+    }
+    // frames back to back in file order, whatever order they sit in the buffer
+    std::vector<uint32_t> ordered;
+    ordered.reserve((size_t)total);
+    for (int f = 0; f < frames; f++)
+      ordered.insert(ordered.end(), packed.begin() + first[f], packed.begin() + first[f] + num[f]);
+    int comp_size = 0;
+    unsigned char* comp = CompressData((const unsigned char*)ordered.data(), (int)(ordered.size() * 4), &comp_size);
+    if (!comp)
+      return 0;
+    std::vector<unsigned char> file(sizeof(hd) + (size_t)frames * 4 + 4 + (size_t)comp_size);
+    unsigned char* w = file.data();
+    std::memcpy(w, &hd, sizeof(hd)), w += sizeof(hd);
+    std::memcpy(w, num.data(), (size_t)frames * 4), w += (size_t)frames * 4;
+    std::memcpy(w, &comp_size, 4), w += 4;
+    std::memcpy(w, comp, (size_t)comp_size);
+    MemFree(comp);
+    if (!SaveFileData(path, file.data(), (int)file.size()))
+      return 0;
+    TraceLog(LOG_INFO, "SPLAT_CLOUD: saved %s: %d frame(s), %d quads, %d bytes (%d before compression)", path, frames,
+             (int)ordered.size(), (int)file.size(), (int)ordered.size() * 4);
+    return (int)file.size();
+#else
+    (void)path;
+    return 0;
+#endif
+  }
+
+  /// Read a baked file into the quad buffer and the frame table. Works on desktop and web.
+  bool load_baked(const char* path) {
+    int size = 0;
+    unsigned char* data = LoadFileData(path, &size);
+    BakedHeader hd = {};
+    bool ok = data && size > (int)sizeof(hd);
+    if (ok) {
+      std::memcpy(&hd, data, sizeof(hd));
+      ok = std::memcmp(hd.magic, "SPQ1", 4) == 0 && hd.frames >= 1 && hd.frames <= MAX_SHEET_FRAMES && hd.snap > 0.0f &&
+           size >= (int)(sizeof(hd) + (size_t)hd.frames * 4 + 4);
+    }
+    std::vector<float> quads;
+    int total = 0;
+    if (ok) {
+      const unsigned char* r = data + sizeof(hd);
+      int counts[MAX_SHEET_FRAMES] = {};
+      std::memcpy(counts, r, (size_t)hd.frames * 4), r += (size_t)hd.frames * 4;
+      int comp_size = 0;
+      std::memcpy(&comp_size, r, 4), r += 4;
+      for (int f = 0; f < hd.frames; f++)
+        total += std::max(counts[f], 0);
+      int raw_size = 0;
+      unsigned char* raw = comp_size > 0 && r + comp_size <= data + size ? DecompressData(r, comp_size, &raw_size) : nullptr;
+      ok = raw && raw_size == total * 4 && total <= quad_capacity;
+      if (ok) {
+        quads.resize((size_t)total * 4);
+        uint32_t mx = (1u << hd.bits[0]) - 1, my = (1u << hd.bits[1]) - 1, mz = (1u << hd.bits[2]) - 1;
+        for (int i = 0; i < total; i++) {
+          uint32_t v;
+          std::memcpy(&v, raw + (size_t)i * 4, 4);
+          int x = (int)(v & mx) + hd.origin[0], y = (int)((v >> hd.bits[0]) & my) + hd.origin[1];
+          int z = (int)((v >> (hd.bits[0] + hd.bits[1])) & mz) + hd.origin[2];
+          float* q = &quads[(size_t)i * 4];
+          q[0] = ((float)x + 0.5f) * hd.snap, q[1] = ((float)y + 0.5f) * hd.snap, q[2] = ((float)z + 0.5f) * hd.snap;
+          q[3] = (float)(v >> 29);
+        }
+        int at = 0;
+        for (int f = 0; f < hd.frames; f++) {
+          sheet_first[f] = at;
+          sheet_num[f] = std::max(counts[f], 0);
+          at += sheet_num[f];
+        }
+      }
+      if (raw)
+        MemFree(raw);
+    }
+    if (data)
+      UnloadFileData(data);
+    if (!ok) {
+      TraceLog(LOG_WARNING, "SPLAT_CLOUD: could not load baked file %s (missing, damaged, or too big)", path);
+      return false;
+    }
+#if defined(__EMSCRIPTEN__)
+    rlUpdateVertexBuffer(web_vbo, quads.data(), total * 16, 0);
+#else
+    rlUpdateShaderBuffer(ssbo_quads, quads.data(), (unsigned)total * 16, 0);
+#endif
+    baked_frames = sheet_baked = hd.frames;
+    sheet_total = total;
+    baked_hash = hd.settings;
+    baked_bytes = size;
+    p.pixel_world = hd.snap; // the quads sit on the lattice they were baked on
+    TraceLog(LOG_INFO, "SPLAT_CLOUD: loaded %s: %d frame(s), %d quads, %d bytes%s", path, hd.frames, total, size,
+             baked_hash != content_hash() ? " (baked from other settings than the level has now)" : "");
+    return true;
+  }
+
+  /// Draw from the baked file: no SDF, no probes, no bake. Only the frame is chosen here.
+  void compute_baked(float dt, const Camera3D& cam) {
+    double t_start = GetTime();
+    bake_valid = sheet_valid = false; // the quad buffer holds the file now, not a fresh bake
+    draw_first = draw_count = quad_count = splat_count = 0;
+    if (baked_path.empty())
+      return;
+    if (baked_loaded_path != baked_path) {
+      if (baked_failed)
+        return;
+      if (!load_baked(baked_path.c_str())) {
+        baked_failed = true;
+        return;
+      }
+      baked_loaded_path = baked_path;
+      sheet_clock = 0.0f;
+    }
+    int frame = 0;
+    p.sheet_fps = std::clamp(p.sheet_fps, 1, 60);
+    if (baked_frames > 1 && (p.animate || p.donut_spin != 0.0f)) {
+      sheet_clock += dt;
+      frame = (int)(sheet_clock * (float)p.sheet_fps) % baked_frames;
+    }
+    if (p.sheet_hold >= 0)
+      frame = std::min(p.sheet_hold, baked_frames - 1);
+    sheet_frame = frame;
+    draw_first = sheet_first[frame];
+    draw_count = quad_count = splat_count = sheet_num[frame];
+    pixel_frame_mode = PIXEL_PROBES;
+    pixel_drawn = draw_count > 0 && render_probe_squares(cam);
+    compute_ms = (GetTime() - t_start) * 1000.0;
   }
 
   /// Step 1 proper: run the SDF over the grid for one moment of the cloud (where the noise has
@@ -604,12 +948,10 @@ struct System {
   }
 
   static void unload_target(RenderTexture2D& rt) {
-#if !defined(__EMSCRIPTEN__)
     if (rt.id) {
       rlUnloadTexture(rt.texture.id);
       rlUnloadFramebuffer(rt.id); // also deletes the depth attachment
     }
-#endif
     rt = {0};
   }
 
@@ -621,7 +963,6 @@ struct System {
 
   /// A low-resolution target, w x h: color + depth as textures, nearest filtered. Rebuilt on a size change.
   static bool ensure_target(RenderTexture2D& rt, int w, int h) {
-#if !defined(__EMSCRIPTEN__)
     if (rt.id && rt.texture.width == w && rt.texture.height == h)
       return true;
     unload_target(rt);
@@ -631,7 +972,11 @@ struct System {
     rlEnableFramebuffer(rt.id);
     rt.texture = {rlLoadTexture(nullptr, w, h, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8, 1), w, h, 1,
                   PIXELFORMAT_UNCOMPRESSED_R8G8B8A8};
+#if defined(__EMSCRIPTEN__)
+    rt.depth = {web_depth_texture(w, h), w, h, 1, 19};
+#else
     rt.depth = {rlLoadTextureDepth(w, h, false), w, h, 1, 19};
+#endif
     rlFramebufferAttach(rt.id, rt.texture.id, RL_ATTACHMENT_COLOR_CHANNEL0, RL_ATTACHMENT_TEXTURE2D, 0);
     rlFramebufferAttach(rt.id, rt.depth.id, RL_ATTACHMENT_DEPTH, RL_ATTACHMENT_TEXTURE2D, 0);
     bool ok = rlFramebufferComplete(rt.id);
@@ -641,11 +986,6 @@ struct System {
     if (!ok)
       unload_target(rt);
     return ok;
-#else
-    (void)w;
-    (void)h;
-    return false;
-#endif
   }
 
   /// PIXEL_PROBES: direction from the cloud's centre to probe i of n, spread evenly over a sphere.
@@ -700,9 +1040,14 @@ struct System {
       return;
     if (p.draw_box)
       DrawCubeWiresV(p.center, Vector3Scale(p.half_extent, 2.0f), YELLOW);
+    if (uses_baked()) {
+      if (pixel_drawn)
+        draw_composite();
+      return;
+    }
+#if !defined(__EMSCRIPTEN__)
     if (splat_count <= 0)
       return;
-#if !defined(__EMSCRIPTEN__)
     if (!p.pixelate) {
       draw_splats(0);
       return;
@@ -834,7 +1179,6 @@ struct System {
 
   /// PIXEL_PROBES: the baked quad list, one instanced draw. Into whatever target and 3D mode is current.
   void draw_quads() {
-#if !defined(__EMSCRIPTEN__)
     rlDrawRenderBatchActive();
     Matrix view = rlGetMatrixModelview();
     Vector3 right = {view.m0, view.m4, view.m8}, up = {view.m1, view.m5, view.m9};
@@ -847,15 +1191,21 @@ struct System {
     rlSetUniform(GetShaderLocation(sh, "rank_bias"), &rank_bias, RL_SHADER_UNIFORM_FLOAT, 1);
     rlSetUniform(GetShaderLocation(sh, "ramp"), p.ramp, RL_SHADER_UNIFORM_VEC3, MAX_RAMP);
     rlSetUniformMatrix(GetShaderLocation(sh, "mvp"), MatrixMultiply(view, rlGetMatrixProjection()));
+    rlDisableBackfaceCulling();
+#if defined(__EMSCRIPTEN__)
+    // WebGL 2 has no "first instance": the slice is chosen by where the attribute starts
+    rlEnableVertexArray(web_vao);
+    rlEnableVertexBuffer(web_vbo);
+    rlSetVertexAttribute((unsigned)web_quad_loc, 4, RL_FLOAT, false, 16, draw_first * 16);
+#else
     rlSetUniform(GetShaderLocation(sh, "first_quad"), &draw_first, RL_SHADER_UNIFORM_INT, 1);
     rlBindShaderBuffer(ssbo_quads, 3);
-    rlDisableBackfaceCulling();
     rlEnableVertexArray(sphere.vaoId); // any VAO: the shader builds its squares from gl_VertexID
+#endif
     rlDrawVertexArrayInstanced(0, 6, draw_count); // only this slice of the buffer: one frame
     rlDisableVertexArray();
     rlEnableBackfaceCulling();
     rlDisableShader();
-#endif
   }
 
   /// PIXEL_PROBES: draw every probe's squares, seen from the view camera, into pixel_rt at screen
@@ -864,7 +1214,6 @@ struct System {
   /// steps of several millimetres at the cloud) those near-ties flip with the slightest camera
   /// move. Here the depth range is wrapped tightly around the cloud, a few thousand times finer.
   bool render_probe_squares(const Camera3D& cam) {
-#if !defined(__EMSCRIPTEN__)
     if (!ensure_target(pixel_rt, GetScreenWidth(), GetScreenHeight()))
       return false;
     float reach = Vector3Length(p.half_extent) + p.cell_size * p.radius_scale * 2.0f + p.pixel_world * 2.0f;
@@ -879,7 +1228,7 @@ struct System {
     ClearBackground(BLANK);
     BeginMode3D(cam);
     capture_vp = MatrixMultiply(rlGetMatrixModelview(), rlGetMatrixProjection());
-    if (p.probe_snap && draw_count > 0) {
+    if ((p.probe_snap || uses_baked()) && draw_count > 0) {
       draw_quads(); // the baked list (or the current sheet frame's slice of it): one instanced call
     } else {
       for (int i = 0; i < probes_live; i++) // unsnapped: each probe's raw texels, straight from its image
@@ -889,16 +1238,11 @@ struct System {
     EndTextureMode();
     rlSetClipPlanes(scene_near, scene_far);
     return true;
-#else
-    (void)cam;
-    return false;
-#endif
   }
 
   /// PIXEL_PROBES: pixel_rt (screen size, rendered with capture_vp) over the scene, with each
   /// pixel's depth converted to the scene's depth so the cloud still sorts against everything else.
   void draw_composite() {
-#if !defined(__EMSCRIPTEN__)
     rlDrawRenderBatchActive();
     int slot_color = 0, slot_depth = 1;
     Shader& sh = composite_shader;
@@ -911,7 +1255,7 @@ struct System {
     rlEnableTexture(pixel_rt.depth.id);
     rlActiveTextureSlot(0);
     rlEnableTexture(pixel_rt.texture.id);
-    rlEnableVertexArray(sphere.vaoId); // any VAO: the shader builds its triangle from gl_VertexID
+    rlEnableVertexArray(plain_vao()); // any VAO: the shader builds its triangle from gl_VertexID
     rlDrawVertexArray(0, 3);
     rlDisableVertexArray();
     rlActiveTextureSlot(1);
@@ -919,7 +1263,6 @@ struct System {
     rlActiveTextureSlot(0);
     rlDisableTexture();
     rlDisableShader();
-#endif
   }
 
   /// PIXEL_PINNED: pixel_rt as one quad standing at the cloud's centre, facing the camera.
@@ -1087,6 +1430,7 @@ struct System {
         {"sheet_frames", Kind::Int, &p.sheet_frames},
         {"sheet_fps", Kind::Int, &p.sheet_fps},
         {"sheet_hold", Kind::Int, &p.sheet_hold},
+        {"use_baked", Kind::Bool, &p.use_baked},
         {"pixel_world", Kind::Float, &p.pixel_world},
         {"pixel_scale", Kind::Float, &p.pixel_scale},
     };
@@ -1125,6 +1469,27 @@ struct System {
   // ---- ui ----
 
   void draw_imgui() {
+    { // the baked file: what the web build draws, and what desktop draws with "use baked file" on
+#if defined(__EMSCRIPTEN__)
+      ImGui::TextWrapped("Web build: drawn from a baked file. Shape settings do nothing here; colours, "
+                         "square scale, sheet fps and hold frame do.");
+#else
+      ImGui::Checkbox("Use baked file (what the web shows)", &p.use_baked);
+      if (!baked_path.empty() && ImGui::Button("Save baked file"))
+        save_baked(baked_path.c_str());
+#endif
+      ImGui::Text("baked file: %s", baked_path.empty() ? "(none named)" : baked_path.c_str());
+      if (uses_baked()) {
+        if (baked_failed)
+          ImGui::TextColored({1.0f, 0.4f, 0.3f, 1.0f}, "could not load it");
+        else if (!baked_loaded_path.empty()) {
+          ImGui::Text("%d frame(s), %d quads, %d bytes; showing frame %d", baked_frames, sheet_total, baked_bytes, sheet_frame + 1);
+          if (baked_hash != content_hash())
+            ImGui::TextColored({1.0f, 0.75f, 0.3f, 1.0f}, "baked from other settings than these: re-save it on desktop");
+        }
+      }
+      ImGui::Separator();
+    }
     if (!available()) {
       ImGui::TextDisabled("needs GL 4.3 compute (not in this build)");
       return;

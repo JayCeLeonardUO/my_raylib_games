@@ -177,6 +177,9 @@ function(add_game GAME_NAME)
         -sALLOW_MEMORY_GROWTH=1
         -sGL_ENABLE_GET_PROC_ADDRESS=1
         -sSINGLE_FILE=1
+        # base64, not Emscripten's newer binary-in-a-string encoding: with binary assets embedded
+        # (assets/baked) the binary encoding produced a wasm the browser rejected as corrupt
+        -sSINGLE_FILE_BINARY_ENCODE=0
         --shell-file ${CMAKE_SOURCE_DIR}/src/web/shell.html
         --pre-js ${CMAKE_SOURCE_DIR}/src/web/pre.js
       )
@@ -231,6 +234,12 @@ game_embed_files(entity_demo
   assets/shaders/three_point.vs
   assets/shaders/three_point.fs
   assets/shaders/three_point_instanced.vs
+  # splat cloud / grass on the web: the quads baked on desktop, and the shaders that draw them
+  assets/baked
+  assets/shaders/cloud_quad_web.vs
+  assets/shaders/cloud_pixel_world.fs
+  assets/shaders/cloud_pixel.vs
+  assets/shaders/cloud_sprite.fs
 )
 
 # ImGui prototype
