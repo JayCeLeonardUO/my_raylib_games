@@ -1,7 +1,7 @@
 #!/bin/bash
 # Double-click launcher for entity_demo.
 # Builds the entity_demo target and runs it from the project root
-# (the game loads assets/setup.lua relative to the project root).
+# (the game loads assets/level_file/*.lua relative to the project root).
 
 PROJECT_ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
 TARGET="entity_demo"

@@ -200,3 +200,7 @@ for i = 0, entity_count() - 1 do
   trait_add(i, "hover_card")
 end
 set_text(16, "deck_anchor: text set from setup.lua via set_text()")
+
+-- point light above the middle of the board. main.cpp used to spawn this itself; it comes last
+-- so the loops above (three_point_lit, casts_shadow, hover_card) do not touch it.
+point_light(0, 0.35, 0)

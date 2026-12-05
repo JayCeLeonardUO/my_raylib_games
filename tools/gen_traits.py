@@ -3,7 +3,7 @@
 
 Usage: gen_traits.py --src <dir> --out <file>
 
-Scans *.cpp *.hpp *.inc under --src (skipping any gen/ directory) for:
+Scans *.cpp *.hpp *.inc *.c under --src (skipping any gen/ directory) for:
 
     DECLARE_TRAIT(IDENT, "doc")   exactly one per trait; placed next to the code that first needed it
     HAS_TRAIT(expr, IDENT)        usage sites, recorded so the generated header links back to them
@@ -25,7 +25,7 @@ import sys
 
 TAG_RE = re.compile(r"\b(DECLARE_TRAIT|HAS_TRAIT|ADD_TRAIT|RM_TRAIT)\s*\(")
 IDENT_RE = re.compile(r"^[A-Z][A-Z0-9_]*$")
-EXTS = (".cpp", ".hpp", ".inc")
+EXTS = (".cpp", ".hpp", ".inc", ".c")
 
 
 def strip_comments(text):

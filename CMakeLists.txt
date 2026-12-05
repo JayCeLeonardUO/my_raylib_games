@@ -203,7 +203,7 @@ function(game_gen_traits GAME_NAME)
   set(GAME_DIR ${CMAKE_SOURCE_DIR}/src/scratch/${GAME_NAME})
   set(GEN_OUT ${GAME_DIR}/gen/entity_traits.gen.hpp)
   file(GLOB_RECURSE SCAN CONFIGURE_DEPENDS
-    "${GAME_DIR}/*.cpp" "${GAME_DIR}/*.hpp" "${GAME_DIR}/*.inc")
+    "${GAME_DIR}/*.cpp" "${GAME_DIR}/*.hpp" "${GAME_DIR}/*.inc" "${GAME_DIR}/*.c")
   list(FILTER SCAN EXCLUDE REGEX "/gen/")
   if(Python3_Interpreter_FOUND)
     add_custom_command(OUTPUT ${GEN_OUT}
@@ -227,7 +227,7 @@ add_game(entity_demo)
 game_gen_traits(entity_demo)
 target_link_libraries(entity_demo PRIVATE Boost::pfr lua_lib)
 game_embed_files(entity_demo
-  assets/setup.lua
+  assets/level_file
   assets/shaders/three_point.vs
   assets/shaders/three_point.fs
   assets/shaders/three_point_instanced.vs

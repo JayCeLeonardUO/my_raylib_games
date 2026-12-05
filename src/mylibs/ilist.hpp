@@ -175,18 +175,25 @@ template <typename T, size_t N> struct things_list {
       gen_id[i] = 0;
       used[i] = false;
     }
+    _build_free_list();
+  }
 
-    // Build the free list chain
-    for (int i = 0; i < (int)N - 1; i++) {
-      things[i].next.idx = i + 1;
-      things[i].next.kind = Kinds::nil;
-      things[i + 1].prev.idx = i;
-      things[i + 1].prev.kind = Kinds::nil;
+  /**
+   * @brief Remove every item and hand slots out from 0 again, in order.
+   *
+   * Removing items one by one leaves the free list in last-freed-first order, so the next adds
+   * land in scrambled slots and iteration order no longer matches add order. After clear() the
+   * list fills exactly like a new one. Generations are kept, so refs taken before the clear
+   * stay stale instead of resolving to whatever reuses their slot.
+   */
+  void clear() {
+    for (int i = 0; i < (int)N; i++) {
+      things[i].kind = Kinds::nil;
+      things[i].prev = thing_ref{};
+      things[i].next = thing_ref{};
+      used[i] = false;
     }
-
-    // Set free head to first slot
-    free_head.idx = 0;
-    free_head.kind = Kinds::nil;
+    _build_free_list();
   }
 
   T& get(thing_ref ref) { return (*this)[ref]; }
@@ -232,6 +239,19 @@ private:
     static T sentinel{};
     sentinel = T{}; // drop anything a caller wrote through a failed lookup
     return sentinel;
+  }
+
+  /// Chain every slot into the free list in index order, head at slot 0. All slots must be free.
+  void _build_free_list() {
+    for (int i = 0; i < (int)N - 1; i++) {
+      things[i].next.idx = i + 1;
+      things[i].next.kind = Kinds::nil;
+      things[i + 1].prev.idx = i;
+      things[i + 1].prev.kind = Kinds::nil;
+    }
+    free_head = thing_ref{};
+    free_head.idx = 0;
+    free_head.kind = Kinds::nil;
   }
 
   void _sublist_remove(T& slot) {
@@ -417,6 +437,40 @@ TEST_CASE("things_list nil and stale refs do not alias slot 0") {
 
   // out of range
   CHECK_FALSE(enemies.valid(thing_ref{ilist_kind::item, b.gen_id, 99}));
+}
+
+TEST_CASE("things_list clear() restores add order and keeps old refs stale") {
+  things_list<Enemy, 100> enemies;
+
+  // scramble the free list: holes in the middle, then more adds
+  std::vector<thing_ref> old;
+  for (int i = 0; i < 10; i++)
+    old.push_back(enemies.add(Enemy{0, 0, i}));
+  enemies.remove(old[3]);
+  enemies.remove(old[7]);
+  old.push_back(enemies.add(Enemy{0, 0, 99}));
+
+  enemies.clear();
+  int n = 0;
+  for (auto& e : enemies) {
+    (void)e;
+    n++;
+  }
+  CHECK(n == 0);
+  for (auto& r : old)
+    CHECK_FALSE(enemies.valid(r));
+
+  // iteration order is add order again, as in a new list
+  for (int i = 0; i < 20; i++)
+    enemies.add(Enemy{0, 0, i});
+  int expect = 0;
+  for (auto& e : enemies)
+    CHECK(e.health == expect++);
+  CHECK(expect == 20);
+
+  // refs from before the clear still do not resolve, even though their slots are in use
+  for (auto& r : old)
+    CHECK_FALSE(enemies.valid(r));
 }
 
 TEST_CASE("things_list clear and re-add") {

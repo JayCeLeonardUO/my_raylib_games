@@ -319,6 +319,29 @@ static int l_set_click_animation(lua_State* L) {
   return 1;
 }
 
+// load_level(file_name) -- queue a level from assets/level_file. The main loop applies it at the
+// start of the next frame (GameCtxAPI::load_pending_level): the switch restarts this VM, so it
+// cannot happen inside this call.
+static int l_load_level(lua_State* L) {
+  GameCtxAPI::request_level(luaL_checkstring(L, 1));
+  return 0;
+}
+
+// point_light(x, y, z) -> index
+static int l_point_light(lua_State* L) {
+  Vector3 pos = {(float)luaL_optnumber(L, 1, 0.0), (float)luaL_optnumber(L, 2, 0.35),
+                 (float)luaL_optnumber(L, 3, 0.0)};
+  thing_ref ref = GameCtxAPI::spawn_point_light(pos);
+  int i = 0, found = -1;
+  for (auto& e : GameCtxAPI::ctx.entities) {
+    if (e.this_ref() == ref)
+      found = i;
+    i++;
+  }
+  lua_pushinteger(L, found);
+  return 1;
+}
+
 // clear()
 static int l_clear(lua_State* L) {
   (void)L;
@@ -719,6 +742,10 @@ inline const LuaAPI::Binding BINDINGS[] = {
     {"spawn_child", l_spawn_child, "spawn_child(parent_index, model_name, [x], [y], [z], [scale])",
      "spawn attached to a parent entity"},
     {"clear", l_clear, "clear()", "remove all entities (indices reset)"},
+    {"load_level", l_load_level, "load_level(file_name)",
+     "wipe the scene and run assets/level_file/<file_name> at the start of the next frame"},
+    {"point_light", l_point_light, "point_light([x], [y], [z]) -> index",
+     "spawn a draggable point light (shadow cube, deferred shading, fog scattering)"},
     {"set_text", l_set_text, "set_text(index, text) -> bool",
      "set the entity's log_text (shown by hover_card and is_text)"},
     {"set_flag", l_set_flag, "set_flag(index, flag, bool)",

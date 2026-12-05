@@ -204,15 +204,24 @@ struct FrameBuffer {
   const FrameCtx& previous() const { return previous_frame; }
 };
 
-struct State {
-  EntityList entities;
-  Camera3D camera = {
+/** @brief The view every level starts from. */
+inline Camera3D default_camera() {
+  return {
       .position = {5.0f, 5.0f, 5.0f},
       .target = {0.0f, 0.0f, 0.0f},
       .up = {0.0f, 1.0f, 0.0f},
       .fovy = 45.0f,
       .projection = CAMERA_PERSPECTIVE,
   };
+}
+
+// Level files: Lua scripts that build a scene. See load_pending_level().
+inline constexpr const char* LEVEL_DIR = "assets/level_file";
+inline constexpr const char* DEFAULT_LEVEL = "poker.lua";
+
+struct State {
+  EntityList entities;
+  Camera3D camera = default_camera();
   thing_ref selected;
   Color highlight_color = YELLOW;
   Color selection_color = ORANGE;
@@ -233,6 +242,10 @@ struct State {
   // ---- turn state ----
   int turn = 0;
   int seeds_per_turn = 1;
+
+  // ---- levels ----
+  std::string current_level; // file name in LEVEL_DIR of the level that is loaded
+  std::string pending_level; // set to request a level; frame() applies it (load_pending_level)
 };
 
 inline State ctx; // Im not using a namspace becuse namespaces broke my reflection scripts
@@ -240,13 +253,13 @@ inline State ctx; // Im not using a namspace becuse namespaces broke my reflecti
 
 // ---- ground platform: one flat slab lit by the three-point shader, with a procedural
 // noise normal map so the key/fill/rim colors read across the surface ----
-inline Model ground = {0};
+inline Model ground = {0}; // TODO: should be put on entity_things
 inline Texture2D ground_normal_map = {0};
 inline constexpr float GROUND_SIZE = 60.0f;
 inline constexpr float GROUND_THICKNESS = 0.4f;
 inline constexpr float GROUND_TOP_Y = -0.1f; // same height the old tiles sat at
 
-inline void init_ground() {
+inline void init_ground() { // TODO: move things like this into procedural_assets.c
   Mesh slab = GenMeshCube(GROUND_SIZE, GROUND_THICKNESS, GROUND_SIZE);
   GenMeshTangents(&slab); // the normal map needs a tangent frame
   ground = LoadModelFromMesh(slab);
@@ -254,6 +267,9 @@ inline void init_ground() {
   ground.materials[0].maps[MATERIAL_MAP_DIFFUSE].color = Color{76, 78, 86, 255};
   ground.materials[0].maps[MATERIAL_MAP_NORMAL].texture = ground_normal_map;
 }
+
+// TODO:: this should be in the state ctx so I dont have to chase down when reloading level.
+// should be an arena.
 
 // ---- tumbling triangle particles, one instanced draw, lit by the same shader ----
 inline TriangleParticles::System particles;
@@ -478,12 +494,9 @@ inline thing_ref spawn(const SpawnArgs& args) {
  * @brief Remove all entities and clear the selection.
  */
 inline void clear_entities() {
-  std::vector<thing_ref> refs;
-  for (auto& e : ctx.entities)
-    // why would e not have this ref?
-    refs.push_back(e.this_ref());
-  for (auto& r : refs)
-    ctx.entities.remove(r);
+  // clear(), not remove() one by one: slots are handed out from 0 again, so a script that
+  // addresses entities by spawn order (seeds.lua) still works after a wipe
+  ctx.entities.clear();
   ctx.selected = thing_ref::get_nil_ref();
 }
 
@@ -652,46 +665,52 @@ inline std::string debug_entity_groups(Entity& e) {
  */
 
 // point-light shadow capture (filled in the render section of update(), shown by draw_imgui())
-inline constexpr int SHADOW_SIZE = 1024;       // cube face size in px
+inline constexpr int SHADOW_SIZE = 1024;        // cube face size in px
 inline constexpr int SHADOW_PREVIEW_TILE = 128; // preview sheet is 3x2 tiles
-inline RenderTexture2D shadow_preview = {0};   // RGBA8 sheet of the six cube faces: +X -X +Y / -Y +Z -Z
-inline bool shadow_drawn = false;              // the shadow pass ran this frame
-inline bool shadow_ok = false;                 // the cube + FBO were created
-inline float shadow_preview_range = 10.0f;     // world units mapped to white in the preview
-inline bool point_light_debug = false;         // debug: everything the point light reaches is drawn solid red
-inline float point_light_debug_bias = 0.015f;  // world units of slack in the shadow-cube compare
-inline float point_light_radius = 8.0f;        // effective radius: nothing farther from the light is tinted
-inline float point_light_tint = 1.0f;          // tint intensity: 0 = regular color, 1 = solid red
-inline bool point_light_deferred = false;      // debug tint as one screen-space pass from the camera depth
-inline bool point_light_marker = true;         // show the light's small sphere; while shown it can be dragged
-inline bool point_light_shading = true;        // deferred shading: the point light is added onto the frame
+inline RenderTexture2D shadow_preview = {
+    0};                                    // RGBA8 sheet of the six cube faces: +X -X +Y / -Y +Z -Z
+inline bool shadow_drawn = false;          // the shadow pass ran this frame
+inline bool shadow_ok = false;             // the cube + FBO were created
+inline float shadow_preview_range = 10.0f; // world units mapped to white in the preview
+inline bool point_light_debug =
+    false; // debug: everything the point light reaches is drawn solid red
+inline float point_light_debug_bias = 0.015f; // world units of slack in the shadow-cube compare
+inline float point_light_radius =
+    8.0f;                             // effective radius: nothing farther from the light is tinted
+inline float point_light_tint = 1.0f; // tint intensity: 0 = regular color, 1 = solid red
+inline bool point_light_deferred =
+    false; // debug tint as one screen-space pass from the camera depth
+inline bool point_light_marker =
+    true; // show the light's small sphere; while shown it can be dragged
+inline bool point_light_shading = true; // deferred shading: the point light is added onto the frame
 inline Color point_light_color = {255, 236, 200, 255};
 inline float point_light_intensity = 1.5f;
 inline float point_light_spec_strength = 0.25f;
 inline float point_light_spec_power = 32.0f;
-inline Texture2D gbuffer_normal_tex = {0};     // G-buffer targets, for the ImGui thumbnails
+inline Texture2D gbuffer_normal_tex = {0}; // G-buffer targets, for the ImGui thumbnails
 inline Texture2D gbuffer_albedo_tex = {0};
-inline bool gbuffer_drawn = false;             // the G-buffer was filled this frame
+inline bool gbuffer_drawn = false; // the G-buffer was filled this frame
 
-inline constexpr int MAX_POINT_LIGHTS = 6;     // one shadow cube each; the fog shader has six cube samplers
-inline int shadow_light_count = 0;             // lights whose cube was filled this frame
-inline int point_light_focus = 0;              // which light the cube preview and the debug tint show
+inline constexpr int MAX_POINT_LIGHTS =
+    6;                             // one shadow cube each; the fog shader has six cube samplers
+inline int shadow_light_count = 0; // lights whose cube was filled this frame
+inline int point_light_focus = 0;  // which light the cube preview and the debug tint show
 
 // volumetric fog: ray-marched fBm noise lit by the point lights through their shadow cubes
 inline bool vfog_enabled = true;
-inline bool vfog_drawn = false;                // the fog pass ran this frame
-inline int vfog_steps = 65;                    // march steps per pixel
-inline int vfog_downscale = 2;                 // fog is marched at 1/N of the screen size, then scaled up
-inline float vfog_density = 0.15f;             // extinction per world unit at full noise
-inline float vfog_max_dist = 30.0f;            // march no farther than this (view depth, units)
-inline float vfog_noise_scale = 0.45f;         // fBm frequency
-inline float vfog_noise_amount = 0.60f;        // 0 = even fog, 1 = full clumps
-inline float vfog_wind = 0.25f;                // drift speed of the noise
-inline float vfog_top = 2.5f;                  // world y where the fog ends
-inline float vfog_fade = 2.0f;                 // units over which it thins out below the top
+inline bool vfog_drawn = false;         // the fog pass ran this frame
+inline int vfog_steps = 65;             // march steps per pixel
+inline int vfog_downscale = 2;          // fog is marched at 1/N of the screen size, then scaled up
+inline float vfog_density = 0.15f;      // extinction per world unit at full noise
+inline float vfog_max_dist = 30.0f;     // march no farther than this (view depth, units)
+inline float vfog_noise_scale = 0.45f;  // fBm frequency
+inline float vfog_noise_amount = 0.60f; // 0 = even fog, 1 = full clumps
+inline float vfog_wind = 0.25f;         // drift speed of the noise
+inline float vfog_top = 2.5f;           // world y where the fog ends
+inline float vfog_fade = 2.0f;          // units over which it thins out below the top
 inline Color vfog_ambient = {110, 120, 140, 255};
 inline float vfog_ambient_intensity = 0.15f;
-inline float vfog_scatter = 3.0f;              // gain on point-light in-scattering
+inline float vfog_scatter = 3.0f; // gain on point-light in-scattering
 
 /// A point light entity: small draggable marker sphere, POINT_LIGHT + BLOOM (drawn unlit in the
 /// light color; a light is not shaded by the point lights).
@@ -705,6 +724,75 @@ inline thing_ref spawn_point_light(Vector3 pos) {
     ADD_TRAIT(e, BLOOM);
   }
   return light;
+}
+
+#include "game.c" // game_update(), unity-build style: part of this translation unit
+
+// ============================================================================
+// Levels
+// ============================================================================
+
+/** @brief Ask for a level (a file name in LEVEL_DIR). It is loaded at the start of the next frame. */
+inline void request_level(const std::string& name) { ctx.pending_level = name; }
+
+/**
+ * @brief Throw away everything a level built, so the next one starts from nothing.
+ *
+ * Only call this from load_pending_level(): it restarts the Lua VM and removes every entity, so
+ * it must not run inside a Lua call or while a panel holds a reference to an entity.
+ * Engine and view settings (fog, bloom, depth of field, particles, light scheme) are not level
+ * state and are left alone.
+ */
+inline void reset_level() {
+  clear_entities(); // also clears the selection. refs are generational, so stale ones resolve to nil
+  ctx.frame_buffer = FrameBuffer{}; // hover, drag and collision pairs of the old scene
+  for (auto& head : ctx.group_heads)
+    head = thing_ref::get_nil_ref();
+  ctx.turn = 0;
+  ctx.seeds_per_turn = 1;
+  ctx.click_2d_animation = -1;
+  ctx.click_anim_speed = 1.0f;
+  ctx.click_anim_scale = 1.0f;
+  ctx.camera = default_camera();
+
+  game_reset();
+
+  // a fresh VM: the old level's globals and functions are gone. The binding list survives
+  // shutdown(), so init() registers every function again.
+  LuaAPI::shutdown();
+  LuaAPI::init();
+
+  // after the entities, which held instances of these. load_primitive() is a no-op for a name
+  // that exists, so keeping them would hand one level's meshes and tints to the next.
+  ModelAPI::unload_all();
+}
+
+/**
+ * @brief Apply a requested level: reset, then run its Lua file. frame() calls this once per
+ *        frame before update(), the one point where nothing is in the middle of using the scene.
+ */
+inline void load_pending_level() {
+  if (ctx.pending_level.empty())
+    return;
+  std::string name = std::move(ctx.pending_level);
+  ctx.pending_level.clear();
+
+  reset_level();
+  ctx.current_level = name;
+  bool ok = LuaAPI::run_file(std::string(LEVEL_DIR) + "/" + name);
+  GameConsoleAPI::print((ok ? "level loaded: " : "level failed, scene is partial: ") + name);
+  TraceLog(ok ? LOG_INFO : LOG_WARNING, "level: %s %s", name.c_str(), ok ? "loaded" : "FAILED");
+}
+
+/** @brief The *.lua file names in LEVEL_DIR, sorted. */
+inline std::vector<std::string> list_levels() {
+  std::vector<std::string> names;
+  FilePathList files = LoadDirectoryFilesEx(LEVEL_DIR, ".lua", false);
+  for (unsigned int i = 0; i < files.count; i++)
+    names.push_back(GetFileName(files.paths[i]));
+  UnloadDirectoryFiles(files);
+  std::sort(names.begin(), names.end());
+  return names;
 }
 
 inline void update() {
@@ -786,7 +874,8 @@ inline void update() {
     if (frame.dragging.count(e.this_ref())) {
       // slide on the horizontal plane at the entity's own height. Skip when the mouse ray does
       // not reach that plane in front of the camera (ray going the other way, or nearly level
-      // with it): otherwise a floating entity such as the point light jumps to the camera or far away.
+      // with it): otherwise a floating entity such as the point light jumps to the camera or far
+      // away.
       if (fabsf(frame.mouse_ray.direction.y) > 0.02f) {
         float t = (e.position.y - frame.mouse_ray.position.y) / frame.mouse_ray.direction.y;
         if (t > 0.0f && t < 200.0f) {
@@ -951,6 +1040,12 @@ inline void update() {
   }
 
   //
+  // game logic (game.c)
+  //
+
+  game_update();
+
+  //
   //  render
   //
 
@@ -961,45 +1056,54 @@ inline void update() {
   // yet; the preview sheet below is only there to show that it was filled.
   //
 
-  DECLARE_TRAIT(POINT_LIGHT, "visual: a point light at this entity's position; shadow casters are redrawn from it");
-  DECLARE_TRAIT(CASTS_SHADOW, "visual: draw flag: drawn again into the shadow pass, so it casts a shadow");
+  DECLARE_TRAIT(
+      POINT_LIGHT,
+      "visual: a point light at this entity's position; shadow casters are redrawn from it");
+  DECLARE_TRAIT(CASTS_SHADOW,
+                "visual: draw flag: drawn again into the shadow pass, so it casts a shadow");
   std::vector<thing_ref> point_lights;
   std::vector<thing_ref> shadow_casters;
   for (auto& e : ctx.entities) {
     if (HAS_TRAIT(e, POINT_LIGHT)) {
       point_lights.push_back(e.this_ref());
-      e.bloom_color = point_light_color; // its marker sphere shows the light's color
+      e.bloom_color = point_light_color;     // its marker sphere shows the light's color
       e.render.visible = point_light_marker; // hidden = not drawn and not pickable; still lights
       e.flags.is_draggable = point_light_marker;
       e.flags.is_highlightable = point_light_marker;
     }
-    if (HAS_TRAIT(e, CASTS_SHADOW) && !HAS_TRAIT(e, IS_BILLBOARD) && e.render.visible && e.model.valid())
+    if (HAS_TRAIT(e, CASTS_SHADOW) && !HAS_TRAIT(e, IS_BILLBOARD) && e.render.visible &&
+        e.model.valid())
       shadow_casters.push_back(e.this_ref());
   }
 
   static const float SHADOW_NEAR = 0.1f, SHADOW_FAR = 25.0f;
   static unsigned int shadowFbo = 0, shadowDepth = 0;
-  static unsigned int shadowCubes[MAX_POINT_LIGHTS] = {};      // one per light, created when first needed
-  static Vector3 shadow_light_positions[MAX_POINT_LIGHTS] = {}; // where each cube was last filled from
+  static unsigned int shadowCubes[MAX_POINT_LIGHTS] =
+      {}; // one per light, created when first needed
+  static Vector3 shadow_light_positions[MAX_POINT_LIGHTS] =
+      {};                        // where each cube was last filled from
   auto make_shadow_cube = []() { // raylib refuses an *empty* float cube map, so hand it zeros
     std::vector<float> zeros((size_t)6 * SHADOW_SIZE * SHADOW_SIZE, 0.0f);
     return rlLoadTextureCubemap(zeros.data(), SHADOW_SIZE, PIXELFORMAT_UNCOMPRESSED_R32, 1);
   };
   static Shader fogShader = {0};
-  static RenderTexture2D fogTarget = {0}; // fog at reduced size (premultiplied rgb, a = 1 - transmittance)
+  static RenderTexture2D fogTarget = {
+      0}; // fog at reduced size (premultiplied rgb, a = 1 - transmittance)
   static struct {
     int cube[MAX_POINT_LIGHTS];
-    int camPos, camForward, camRight, camUp, tanHalfFov, zFar, time, steps, density, maxDist, noiseScale,
-        noiseAmount, wind, fogTop, fogFade, ambient, scatter, lightCount, lightPos, lightColor, radius, farPlane,
-        bias;
+    int camPos, camForward, camRight, camUp, tanHalfFov, zFar, time, steps, density, maxDist,
+        noiseScale, noiseAmount, wind, fogTop, fogFade, ambient, scatter, lightCount, lightPos,
+        lightColor, radius, farPlane, bias;
   } locFog = {};
   static Material distMaterial = {0};
   static Material litDebugMaterial = {0}; // debug overlay: red where the point light reaches
-  static int locDbgLightPos = -1, locDbgFar = -1, locDbgBias = -1, locDbgRadius = -1, locDbgTint = -1;
+  static int locDbgLightPos = -1, locDbgFar = -1, locDbgBias = -1, locDbgRadius = -1,
+             locDbgTint = -1;
   static Shader previewShader = {0};
   // deferred passes: locations shared by the shading shader and the debug tint shader (-1 = unused)
   struct DeferredLocs {
-    int cube, camPos, camForward, camRight, camUp, tanHalfFov, zNear, zFar, lightPos, farPlane, bias, radius;
+    int cube, camPos, camForward, camRight, camUp, tanHalfFov, zNear, zFar, lightPos, farPlane,
+        bias, radius;
     int gDepth, gNormal, gAlbedo, tint, lightColor, intensity, specStrength, specPower;
   };
   static Shader deferredShader = {0}; // debug tint from the camera depth, one full-screen pass
@@ -1019,14 +1123,13 @@ inline void update() {
     shadowFbo = rlLoadFramebuffer();
     shadowDepth = rlLoadTextureDepth(SHADOW_SIZE, SHADOW_SIZE, true); // renderbuffer: z-test only
     rlEnableFramebuffer(shadowFbo);
-    rlFramebufferAttach(shadowFbo, shadowCube, RL_ATTACHMENT_COLOR_CHANNEL0, RL_ATTACHMENT_CUBEMAP_POSITIVE_X, 0);
+    rlFramebufferAttach(shadowFbo, shadowCube, RL_ATTACHMENT_COLOR_CHANNEL0,
+                        RL_ATTACHMENT_CUBEMAP_POSITIVE_X, 0);
     rlFramebufferAttach(shadowFbo, shadowDepth, RL_ATTACHMENT_DEPTH, RL_ATTACHMENT_RENDERBUFFER, 0);
     bool fbo_ok = shadowCube != 0 && rlFramebufferComplete(shadowFbo);
     rlDisableFramebuffer();
 
-    Shader dist = ShaderPortable::load_memory(
-        SHADOW_DIST_VS,
-        SHADOW_DIST_FS);
+    Shader dist = ShaderPortable::load_memory(SHADOW_DIST_VS, SHADOW_DIST_FS);
     distMaterial = LoadMaterialDefault();
     distMaterial.shader = dist;
     locLightPos = GetShaderLocation(dist, "lightPos");
@@ -1034,9 +1137,7 @@ inline void update() {
 
     // debug overlay: redrawn over the normal draw; keeps only the fragments the light reaches
     // (in range, facing the light, and not behind a shadow caster in the cube) and paints them red
-    Shader lit_dbg = ShaderPortable::load_memory(
-        POINT_LIGHT_DEBUG_VS,
-        POINT_LIGHT_DEBUG_FS);
+    Shader lit_dbg = ShaderPortable::load_memory(POINT_LIGHT_DEBUG_VS, POINT_LIGHT_DEBUG_FS);
     litDebugMaterial = LoadMaterialDefault();
     litDebugMaterial.shader = lit_dbg;
     // DrawMesh binds maps[MATERIAL_MAP_CUBEMAP] as a cube map and points this sampler at it
@@ -1049,10 +1150,11 @@ inline void update() {
 
     auto deferred_locs = [](const Shader& sh) {
       auto L = [&](const char* n) { return GetShaderLocation(sh, n); };
-      return DeferredLocs{L("shadowCube"), L("camPos"), L("camForward"), L("camRight"), L("camUp"),
-                          L("tanHalfFov"), L("zNear"), L("zFar"), L("lightPos"), L("farPlane"), L("bias"),
-                          L("radius"), L("gDepth"), L("gNormal"), L("gAlbedo"), L("tint"), L("lightColor"),
-                          L("intensity"), L("specStrength"), L("specPower")};
+      return DeferredLocs{L("shadowCube"), L("camPos"),     L("camForward"),   L("camRight"),
+                          L("camUp"),      L("tanHalfFov"), L("zNear"),        L("zFar"),
+                          L("lightPos"),   L("farPlane"),   L("bias"),         L("radius"),
+                          L("gDepth"),     L("gNormal"),    L("gAlbedo"),      L("tint"),
+                          L("lightColor"), L("intensity"),  L("specStrength"), L("specPower")};
     };
     deferredShader = ShaderPortable::load_memory(nullptr, POINT_LIGHT_DEFERRED_FS);
     locDef = deferred_locs(deferredShader);
@@ -1064,20 +1166,25 @@ inline void update() {
       auto L = [&](const char* n) { return GetShaderLocation(fogShader, n); };
       for (int i = 0; i < MAX_POINT_LIGHTS; i++)
         locFog.cube[i] = L(TextFormat("shadowCube%d", i));
-      locFog.camPos = L("camPos"), locFog.camForward = L("camForward"), locFog.camRight = L("camRight");
+      locFog.camPos = L("camPos"), locFog.camForward = L("camForward"),
+      locFog.camRight = L("camRight");
       locFog.camUp = L("camUp"), locFog.tanHalfFov = L("tanHalfFov"), locFog.zFar = L("zFar");
       locFog.time = L("time"), locFog.steps = L("steps"), locFog.density = L("density");
-      locFog.maxDist = L("maxDist"), locFog.noiseScale = L("noiseScale"), locFog.noiseAmount = L("noiseAmount");
+      locFog.maxDist = L("maxDist"), locFog.noiseScale = L("noiseScale"),
+      locFog.noiseAmount = L("noiseAmount");
       locFog.wind = L("wind"), locFog.fogTop = L("fogTop"), locFog.fogFade = L("fogFade");
-      locFog.ambient = L("ambient"), locFog.scatter = L("scatter"), locFog.lightCount = L("lightCount");
-      locFog.lightPos = L("lightPos"), locFog.lightColor = L("lightColor"), locFog.radius = L("radius");
+      locFog.ambient = L("ambient"), locFog.scatter = L("scatter"),
+      locFog.lightCount = L("lightCount");
+      locFog.lightPos = L("lightPos"), locFog.lightColor = L("lightColor"),
+      locFog.radius = L("radius");
       locFog.farPlane = L("farPlane"), locFog.bias = L("bias");
     }
 
     int gw = GetScreenWidth(), gh = GetScreenHeight();
     gbuffer = RenderAPI::load_render_texture_depth_tex(gw, gh); // color 0 (normal) + depth texture
     unsigned int albedo_id = rlLoadTexture(nullptr, gw, gh, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8, 1);
-    rlFramebufferAttach(gbuffer.id, albedo_id, RL_ATTACHMENT_COLOR_CHANNEL1, RL_ATTACHMENT_TEXTURE2D, 0);
+    rlFramebufferAttach(gbuffer.id, albedo_id, RL_ATTACHMENT_COLOR_CHANNEL1,
+                        RL_ATTACHMENT_TEXTURE2D, 0);
     rlEnableFramebuffer(gbuffer.id);
     rlActiveDrawBuffers(2); // stored with the framebuffer
     bool gbuffer_ok = rlFramebufferComplete(gbuffer.id);
@@ -1096,10 +1203,11 @@ inline void update() {
     UnloadImage(white);
     shadow_preview = LoadRenderTexture(SHADOW_PREVIEW_TILE * 3, SHADOW_PREVIEW_TILE * 2);
 
-    shadow_ok = fbo_ok && dist.id != rlGetShaderIdDefault() && previewShader.id != rlGetShaderIdDefault() &&
-                lit_dbg.id != rlGetShaderIdDefault() && deferredShader.id != rlGetShaderIdDefault() &&
-                shadeShader.id != rlGetShaderIdDefault() && gbufferShader.id != rlGetShaderIdDefault() &&
-                gbuffer_ok && fogShader.id != rlGetShaderIdDefault();
+    shadow_ok =
+        fbo_ok && dist.id != rlGetShaderIdDefault() && previewShader.id != rlGetShaderIdDefault() &&
+        lit_dbg.id != rlGetShaderIdDefault() && deferredShader.id != rlGetShaderIdDefault() &&
+        shadeShader.id != rlGetShaderIdDefault() && gbufferShader.id != rlGetShaderIdDefault() &&
+        gbuffer_ok && fogShader.id != rlGetShaderIdDefault();
     if (!shadow_ok)
       TraceLog(LOG_WARNING, "SHADOW: point-light shadow cube unavailable (fbo %d)", (int)fbo_ok);
   }
@@ -1108,8 +1216,10 @@ inline void update() {
   shadow_light_count = 0;
   if (shadow_ok && !point_lights.empty()) {
     // standard cube-map face directions / ups, so a lookup is texture(cube, fragWorld - lightPos)
-    static const Vector3 dirs[6] = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
-    static const Vector3 ups[6] = {{0, -1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}, {0, -1, 0}, {0, -1, 0}};
+    static const Vector3 dirs[6] = {{1, 0, 0},  {-1, 0, 0}, {0, 1, 0},
+                                    {0, -1, 0}, {0, 0, 1},  {0, 0, -1}};
+    static const Vector3 ups[6] = {{0, -1, 0}, {0, -1, 0}, {0, 0, 1},
+                                   {0, 0, -1}, {0, -1, 0}, {0, -1, 0}};
 
     SetShaderValue(distMaterial.shader, locFar, &SHADOW_FAR, SHADER_UNIFORM_FLOAT);
     rlDrawRenderBatchActive();
@@ -1120,7 +1230,8 @@ inline void update() {
     rlSetMatrixProjection(MatrixPerspective(90.0 * DEG2RAD, 1.0, SHADOW_NEAR, SHADOW_FAR));
 
     // the first MAX_POINT_LIGHTS lights each fill their own cube
-    int light_n = (int)point_lights.size() < MAX_POINT_LIGHTS ? (int)point_lights.size() : MAX_POINT_LIGHTS;
+    int light_n =
+        (int)point_lights.size() < MAX_POINT_LIGHTS ? (int)point_lights.size() : MAX_POINT_LIGHTS;
     for (int li = 0; li < light_n; li++) {
       thing_ref light_ref = point_lights[li];
       Vector3 lp = ctx.entities[light_ref].position;
@@ -1155,14 +1266,17 @@ inline void update() {
       point_light_focus = light_n - 1;
     if (point_light_focus < 0)
       point_light_focus = 0;
-    unsigned int shadowCube = shadowCubes[point_light_focus]; // the preview and the debug tint show this one
+    unsigned int shadowCube =
+        shadowCubes[point_light_focus]; // the preview and the debug tint show this one
 
     litDebugMaterial.maps[MATERIAL_MAP_CUBEMAP].texture.id = shadowCube;
-    SetShaderValue(litDebugMaterial.shader, locDbgLightPos, &shadow_light_positions[point_light_focus],
-                   SHADER_UNIFORM_VEC3);
+    SetShaderValue(litDebugMaterial.shader, locDbgLightPos,
+                   &shadow_light_positions[point_light_focus], SHADER_UNIFORM_VEC3);
     SetShaderValue(litDebugMaterial.shader, locDbgFar, &SHADOW_FAR, SHADER_UNIFORM_FLOAT);
-    SetShaderValue(litDebugMaterial.shader, locDbgBias, &point_light_debug_bias, SHADER_UNIFORM_FLOAT);
-    SetShaderValue(litDebugMaterial.shader, locDbgRadius, &point_light_radius, SHADER_UNIFORM_FLOAT);
+    SetShaderValue(litDebugMaterial.shader, locDbgBias, &point_light_debug_bias,
+                   SHADER_UNIFORM_FLOAT);
+    SetShaderValue(litDebugMaterial.shader, locDbgRadius, &point_light_radius,
+                   SHADER_UNIFORM_FLOAT);
     SetShaderValue(litDebugMaterial.shader, locDbgTint, &point_light_tint, SHADER_UNIFORM_FLOAT);
 
     // preview sheet for the ImGui panel
@@ -1176,9 +1290,10 @@ inline void update() {
     rlActiveTextureSlot(1);
     rlEnableTextureCubemap(shadowCube); // SetShaderValueTexture only binds 2D textures
     rlActiveTextureSlot(0);
-    DrawTexturePro(white1x1, {0, 0, 1, 1},
-                   {0, 0, (float)shadow_preview.texture.width, (float)shadow_preview.texture.height}, {0, 0},
-                   0.0f, WHITE);
+    DrawTexturePro(
+        white1x1, {0, 0, 1, 1},
+        {0, 0, (float)shadow_preview.texture.width, (float)shadow_preview.texture.height}, {0, 0},
+        0.0f, WHITE);
     EndShaderMode(); // flushes the quad while the cube is still bound to unit 1
     rlActiveTextureSlot(1);
     rlDisableTextureCubemap();
@@ -1187,8 +1302,9 @@ inline void update() {
     static const char* face_names[6] = {"+X", "-X", "+Y", "-Y", "+Z", "-Z"};
     for (int i = 0; i < 6; i++) {
       int tx = (i % 3) * SHADOW_PREVIEW_TILE, ty = (i / 3) * SHADOW_PREVIEW_TILE;
-      DrawRectangleLinesEx({(float)tx, (float)ty, (float)SHADOW_PREVIEW_TILE, (float)SHADOW_PREVIEW_TILE}, 2.0f,
-                           ORANGE);
+      DrawRectangleLinesEx(
+          {(float)tx, (float)ty, (float)SHADOW_PREVIEW_TILE, (float)SHADOW_PREVIEW_TILE}, 2.0f,
+          ORANGE);
       DrawText(face_names[i], tx + 7, ty + 6, 20, ORANGE);
     }
     EndTextureMode();
@@ -1216,7 +1332,8 @@ inline void update() {
     BeginMode3D(ctx.camera);
     draw_gbuffer(ground, MatrixTranslate(0, GROUND_TOP_Y - GROUND_THICKNESS * 0.5f, 0));
     for (auto& e : ctx.entities) {
-      if (!e.render.visible || !e.model.valid() || HAS_TRAIT(e, BLOOM) || HAS_TRAIT(e, IS_BILLBOARD))
+      if (!e.render.visible || !e.model.valid() || HAS_TRAIT(e, BLOOM) ||
+          HAS_TRAIT(e, IS_BILLBOARD))
         continue;
       draw_gbuffer(e.model.model, entity_transform(e));
     }
@@ -1232,11 +1349,12 @@ inline void update() {
                               MatrixTranslate(0, GROUND_TOP_Y - GROUND_THICKNESS * 0.5f, 0));
   // debug: the ground again with the point-light shader (see the entity overlay below). The
   // patches the shadow casters hide from the light stay untinted, which is what shows the shadows.
-  bool lit_debug = want_tint && !point_light_deferred;      // forward: redraw the meshes
-  bool deferred_debug = want_tint && point_light_deferred;  // deferred: one pass after rasterize()
+  bool lit_debug = want_tint && !point_light_deferred;     // forward: redraw the meshes
+  bool deferred_debug = want_tint && point_light_deferred; // deferred: one pass after rasterize()
   if (lit_debug) {
     rlDrawRenderBatchActive();
-    rlSetBlendFactorsSeparate(RL_SRC_ALPHA, RL_ONE_MINUS_SRC_ALPHA, RL_ZERO, RL_ONE, RL_FUNC_ADD, RL_FUNC_ADD);
+    rlSetBlendFactorsSeparate(RL_SRC_ALPHA, RL_ONE_MINUS_SRC_ALPHA, RL_ZERO, RL_ONE, RL_FUNC_ADD,
+                              RL_FUNC_ADD);
     BeginBlendMode(BLEND_CUSTOM_SEPARATE);
     for (int m = 0; m < ground.meshCount; m++)
       DrawMesh(ground.meshes[m], litDebugMaterial,
@@ -1286,7 +1404,8 @@ inline void update() {
   // The blend leaves the layer's alpha alone, so a faint tint does not turn the entity see-through.
   if (lit_debug) {
     rlDrawRenderBatchActive();
-    rlSetBlendFactorsSeparate(RL_SRC_ALPHA, RL_ONE_MINUS_SRC_ALPHA, RL_ZERO, RL_ONE, RL_FUNC_ADD, RL_FUNC_ADD);
+    rlSetBlendFactorsSeparate(RL_SRC_ALPHA, RL_ONE_MINUS_SRC_ALPHA, RL_ZERO, RL_ONE, RL_FUNC_ADD,
+                              RL_FUNC_ADD);
     BeginBlendMode(BLEND_CUSTOM_SEPARATE);
     for (auto& e : ctx.entities) {
       if (!e.render.visible || !e.model.valid() || HAS_TRAIT(e, POINT_LIGHT))
@@ -1401,7 +1520,8 @@ inline void update() {
     // shadow casters cut dark shafts through the fog.
     if (want_fog) {
       float t = (float)GetTime();
-      Vector3 amb = {vfog_ambient.r / 255.0f * vfog_ambient_intensity, vfog_ambient.g / 255.0f * vfog_ambient_intensity,
+      Vector3 amb = {vfog_ambient.r / 255.0f * vfog_ambient_intensity,
+                     vfog_ambient.g / 255.0f * vfog_ambient_intensity,
                      vfog_ambient.b / 255.0f * vfog_ambient_intensity};
       Vector3 lcol = Vector3Scale(light_rgb, point_light_shading ? point_light_intensity : 0.0f);
       const Shader& sh = fogShader;
@@ -1412,7 +1532,8 @@ inline void update() {
         if (fogTarget.id == 0 || fogTarget.texture.width != fw || fogTarget.texture.height != fh) {
           if (fogTarget.id)
             UnloadRenderTexture(fogTarget);
-          fogTarget = RenderAPI::load_render_texture_ex(fw, fh, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8, false);
+          fogTarget =
+              RenderAPI::load_render_texture_ex(fw, fh, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8, false);
           SetTextureFilter(fogTarget.texture, TEXTURE_FILTER_BILINEAR); // smooth scale-up
         }
         BeginTextureMode(fogTarget);
@@ -1437,7 +1558,8 @@ inline void update() {
       SetShaderValue(sh, locFog.ambient, &amb, SHADER_UNIFORM_VEC3);
       SetShaderValue(sh, locFog.scatter, &vfog_scatter, SHADER_UNIFORM_FLOAT);
       SetShaderValue(sh, locFog.lightCount, &shadow_light_count, SHADER_UNIFORM_INT);
-      SetShaderValueV(sh, locFog.lightPos, shadow_light_positions, SHADER_UNIFORM_VEC3, MAX_POINT_LIGHTS);
+      SetShaderValueV(sh, locFog.lightPos, shadow_light_positions, SHADER_UNIFORM_VEC3,
+                      MAX_POINT_LIGHTS);
       SetShaderValue(sh, locFog.lightColor, &lcol, SHADER_UNIFORM_VEC3);
       SetShaderValue(sh, locFog.radius, &point_light_radius, SHADER_UNIFORM_FLOAT);
       SetShaderValue(sh, locFog.farPlane, &SHADOW_FAR, SHADER_UNIFORM_FLOAT);
@@ -1452,14 +1574,16 @@ inline void update() {
       }
       rlActiveTextureSlot(0);
       // the march is the expensive part (steps x noise x lights per pixel), so it runs at 1/N of
-      // the screen size into fogTarget and is scaled up afterwards; N = 1 draws straight to the frame
+      // the screen size into fogTarget and is scaled up afterwards; N = 1 draws straight to the
+      // frame
       if (small)
         rlSetBlendFactors(RL_ONE, RL_ZERO, RL_FUNC_ADD); // store the result as-is
       else
-        rlSetBlendFactors(RL_ONE, RL_ONE_MINUS_SRC_ALPHA, RL_FUNC_ADD); // premultiplied: fog + frame * transmittance
+        rlSetBlendFactors(RL_ONE, RL_ONE_MINUS_SRC_ALPHA,
+                          RL_FUNC_ADD); // premultiplied: fog + frame * transmittance
       BeginBlendMode(BLEND_CUSTOM);
-      DrawTexturePro(depth, {0, 0, (float)depth.width, (float)-depth.height}, {0, 0, (float)fw, (float)fh},
-                     {0, 0}, 0.0f, WHITE);
+      DrawTexturePro(depth, {0, 0, (float)depth.width, (float)-depth.height},
+                     {0, 0, (float)fw, (float)fh}, {0, 0}, 0.0f, WHITE);
       EndBlendMode(); // flushes the quad while the cubes are still bound
       EndShaderMode();
       for (int i = 0; i < MAX_POINT_LIGHTS; i++) {
@@ -1472,7 +1596,8 @@ inline void update() {
         rlSetBlendFactors(RL_ONE, RL_ONE_MINUS_SRC_ALPHA, RL_FUNC_ADD);
         BeginBlendMode(BLEND_CUSTOM);
         DrawTexturePro(fogTarget.texture, {0, 0, (float)fw, (float)-fh},
-                       {0, 0, (float)GetScreenWidth(), (float)GetScreenHeight()}, {0, 0}, 0.0f, WHITE);
+                       {0, 0, (float)GetScreenWidth(), (float)GetScreenHeight()}, {0, 0}, 0.0f,
+                       WHITE);
         EndBlendMode();
       }
       vfog_drawn = true;
@@ -1546,6 +1671,34 @@ inline void draw_imgui() {
     ImGui::Text("Entities: %zu", entity_count());
     ImGui::Text("Models: %zu", ModelAPI::count());
     ImGui::Separator();
+
+    //
+    // level: pick a file from LEVEL_DIR and load it. Load only files a request; the wipe and the
+    // load happen at the start of the next frame (load_pending_level), not in the middle of
+    // this panel.
+    //
+
+    if (ImGui::CollapsingHeader("Level", ImGuiTreeNodeFlags_DefaultOpen)) {
+      static std::vector<std::string> levels = list_levels();
+      static std::string picked = ctx.current_level;
+      ImGui::Text("Loaded: %s", ctx.current_level.empty() ? "(none)" : ctx.current_level.c_str());
+      ImGui::SetNextItemWidth(200);
+      if (ImGui::BeginCombo("##level", picked.empty() ? "(pick a level)" : picked.c_str())) {
+        levels = list_levels(); // rescan each time the list opens, so new files show up
+        for (const auto& name : levels) {
+          if (ImGui::Selectable(name.c_str(), name == picked))
+            picked = name;
+        }
+        ImGui::EndCombo();
+      }
+      ImGui::SameLine();
+      ImGui::BeginDisabled(picked.empty());
+      if (ImGui::Button(picked == ctx.current_level ? "Reload" : "Load"))
+        request_level(picked);
+      ImGui::EndDisabled();
+      if (levels.empty())
+        ImGui::TextDisabled("no .lua files in %s", LEVEL_DIR);
+    }
 
     //
     // dev tools
@@ -1631,12 +1784,14 @@ inline void draw_imgui() {
         ImGui::TextDisabled("no point light (add the point_light trait to an entity)");
       } else {
         int light_i = 0;
-        for (auto& e : ctx.entities) { // the first MAX_POINT_LIGHTS point lights are the ones in use
+        for (auto& e :
+             ctx.entities) { // the first MAX_POINT_LIGHTS point lights are the ones in use
           if (!HAS_TRAIT(e, POINT_LIGHT))
             continue;
           ImGui::PushID(light_i);
           ImGui::SetNextItemWidth(200);
-          ImGui::DragFloat3(TextFormat("light %d position%s", light_i, light_i >= MAX_POINT_LIGHTS ? " (unused)" : ""),
+          ImGui::DragFloat3(TextFormat("light %d position%s", light_i,
+                                       light_i >= MAX_POINT_LIGHTS ? " (unused)" : ""),
                             &e.position.x, 0.05f);
           ImGui::PopID();
           light_i++;
@@ -1651,11 +1806,13 @@ inline void draw_imgui() {
         }
         if (shadow_light_count > 1) {
           ImGui::SetNextItemWidth(200);
-          ImGui::SliderInt("light shown in cube preview / debug tint", &point_light_focus, 0, shadow_light_count - 1);
+          ImGui::SliderInt("light shown in cube preview / debug tint", &point_light_focus, 0,
+                           shadow_light_count - 1);
         }
         ImGui::Checkbox("show light marker (viewable + draggable)", &point_light_marker);
         ImGui::Checkbox("shading (deferred)", &point_light_shading);
-        float lc[3] = {point_light_color.r / 255.0f, point_light_color.g / 255.0f, point_light_color.b / 255.0f};
+        float lc[3] = {point_light_color.r / 255.0f, point_light_color.g / 255.0f,
+                       point_light_color.b / 255.0f};
         ImGui::SetNextItemWidth(200);
         if (ImGui::ColorEdit3("light color", lc))
           point_light_color = {(unsigned char)(lc[0] * 255.0f), (unsigned char)(lc[1] * 255.0f),
@@ -1690,7 +1847,8 @@ inline void draw_imgui() {
       } else {
         ImGui::Checkbox("enabled", &vfog_enabled);
         ImGui::SameLine();
-        ImGui::TextDisabled(vfog_drawn ? "(drawn, %d light(s))" : "(not drawn)", shadow_light_count);
+        ImGui::TextDisabled(vfog_drawn ? "(drawn, %d light(s))" : "(not drawn)",
+                            shadow_light_count);
         ImGui::SetNextItemWidth(200);
         ImGui::SliderInt("march steps", &vfog_steps, 8, 128);
         ImGui::SetNextItemWidth(200);
@@ -1729,7 +1887,8 @@ inline void draw_imgui() {
       if (!shadow_ok) {
         ImGui::TextDisabled("point_shadow cube: unavailable");
       } else if (!shadow_drawn) {
-        ImGui::TextDisabled("point_shadow cube: no point light (add the point_light trait to an entity)");
+        ImGui::TextDisabled(
+            "point_shadow cube: no point light (add the point_light trait to an entity)");
       } else {
         ImGui::TextUnformatted("point_shadow cube (dark = near the light, white = nothing)");
         rlImGuiImageRenderTexture(&shadow_preview);
@@ -1738,20 +1897,24 @@ inline void draw_imgui() {
         if (gbuffer_drawn) {
           ImGui::TextUnformatted("G-buffer: normal (normal map applied) | surface color");
           int tw = 300, th = tw * gbuffer_normal_tex.height / gbuffer_normal_tex.width;
-          Rectangle flip = {0, 0, (float)gbuffer_normal_tex.width, (float)-gbuffer_normal_tex.height};
+          Rectangle flip = {0, 0, (float)gbuffer_normal_tex.width,
+                            (float)-gbuffer_normal_tex.height};
           rlImGuiImageRect(&gbuffer_normal_tex, tw, th, flip);
           ImGui::SameLine();
           rlImGuiImageRect(&gbuffer_albedo_tex, tw, th, flip);
         }
       }
       auto buffers = RenderAPI::buffer_list();
-      buffers.push_back({TextFormat("point_shadow x%d", shadow_light_count > 0 ? shadow_light_count : 1),
-                         "one cube map (6 faces) per point light: distance from the light to the shadow casters",
-                         shadow_ok ? 1u : 0u, SHADOW_SIZE, SHADOW_SIZE, "R32F cube x6", false, shadow_drawn});
-      buffers.push_back({"gbuffer_normal", "deferred point light: world normal (normal map applied) + depth",
-                         shadow_ok ? 1u : 0u, GetScreenWidth(), GetScreenHeight(), "RGBA8", true, gbuffer_drawn});
-      buffers.push_back({"gbuffer_albedo", "deferred point light: surface color", shadow_ok ? 1u : 0u,
-                         GetScreenWidth(), GetScreenHeight(), "RGBA8", false, gbuffer_drawn});
+      buffers.push_back(
+          {TextFormat("point_shadow x%d", shadow_light_count > 0 ? shadow_light_count : 1),
+           "one cube map (6 faces) per point light: distance from the light to the shadow casters",
+           shadow_ok ? 1u : 0u, SHADOW_SIZE, SHADOW_SIZE, "R32F cube x6", false, shadow_drawn});
+      buffers.push_back(
+          {"gbuffer_normal", "deferred point light: world normal (normal map applied) + depth",
+           shadow_ok ? 1u : 0u, GetScreenWidth(), GetScreenHeight(), "RGBA8", true, gbuffer_drawn});
+      buffers.push_back({"gbuffer_albedo", "deferred point light: surface color",
+                         shadow_ok ? 1u : 0u, GetScreenWidth(), GetScreenHeight(), "RGBA8", false,
+                         gbuffer_drawn});
       int drawn_count = 0;
       for (auto& b : buffers)
         drawn_count += b.drawn ? 1 : 0;
@@ -1959,6 +2122,12 @@ inline void draw_imgui() {
   ImGui::End();
 
   //
+  // game panel (game.c)
+  //
+
+  game_control_panel();
+
+  //
   // game console + frame end
   //
 
@@ -2056,6 +2225,7 @@ inline void update_crpg_camera(Camera3D& cam) {
 /// hands it to the browser via emscripten_set_main_loop.
 static void frame() {
   LuaRemote::poll(); // run any Lua sent from an external console, on the main thread
+  GameCtxAPI::load_pending_level(); // a level requested last frame (button, load_level()) is applied here
 
   if (IsKeyPressed(KEY_GRAVE))
     GameConsoleAPI::toggle_visible();
@@ -2112,13 +2282,7 @@ int main() {
   // this should become an arg the to main loop,
   // then in each lua file I could just run the lua file
 
-  LuaAPI::run_file("assets/setup.lua");
-
-  // hard-coded point light above the middle of the world: fills the shadow cube and drives the
-  // deferred shading (see the render section of update()). It has a small sphere so you can see
-  // where it is, drawn unlit in the light's color (BLOOM: it is a light, so the point light does
-  // not shade it), and it can be dragged with the mouse like any is_draggable entity.
-  GameCtxAPI::spawn_point_light({0.0f, 0.35f, 0.0f});
+  GameCtxAPI::request_level(GameCtxAPI::DEFAULT_LEVEL); // loaded by the first frame()
 
 #if defined(__EMSCRIPTEN__)
   // the browser owns the loop: it calls frame() once per animation frame and never
