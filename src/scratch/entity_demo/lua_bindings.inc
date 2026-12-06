@@ -352,7 +352,7 @@ static int l_clear(lua_State* L) {
 // light_scheme([name]) -> current scheme name; with a name, switches to it
 static int l_light_scheme(lua_State* L) {
   const char* name = luaL_optstring(L, 1, nullptr);
-  if (name && !ThreePointLight::set_scheme(name)) {
+  if (name && !ThreePointLight::set_scheme(GameCtxAPI::ctx.three_point, name)) {
     std::string known;
     for (const auto& n : ThreePointLight::scheme_names())
       known += (known.empty() ? "" : ", ") + n;
@@ -360,7 +360,7 @@ static int l_light_scheme(lua_State* L) {
     lua_pushboolean(L, false);
     return 1;
   }
-  lua_pushstring(L, ThreePointLight::current().name);
+  lua_pushstring(L, ThreePointLight::current(GameCtxAPI::ctx.three_point).name);
   return 1;
 }
 
@@ -369,7 +369,7 @@ static int l_light_scheme(lua_State* L) {
 static int l_light_intensity(lua_State* L) {
   if (lua_type(L, 1) == LUA_TSTRING) {
     const char* name = lua_tostring(L, 1);
-    float* v = ThreePointLight::intensity_of(name);
+    float* v = ThreePointLight::intensity_of(GameCtxAPI::ctx.three_point, name);
     if (!v) {
       LuaAPI::log("lua: light_intensity: unknown light: " + std::string(name) +
                   " (key, fill, rim, ambient)");
@@ -382,8 +382,8 @@ static int l_light_intensity(lua_State* L) {
     return 1;
   }
   if (lua_gettop(L) >= 1)
-    ThreePointLight::master_intensity = (float)luaL_checknumber(L, 1);
-  lua_pushnumber(L, ThreePointLight::master_intensity);
+    GameCtxAPI::ctx.three_point.master_intensity = (float)luaL_checknumber(L, 1);
+  lua_pushnumber(L, GameCtxAPI::ctx.three_point.master_intensity);
   return 1;
 }
 
@@ -669,21 +669,21 @@ static int l_bloom_color(lua_State* L) {
   return 3;
 }
 
-// sun([x, y, z]) -> x, y, z. Get or set the glint sun position (world space).
+// sun([x, y, z]) -> x, y, z. Get or set the sun's world position (the sun glints mirror it).
 static int l_sun(lua_State* L) {
-  auto& g = GameCtxAPI::glints;
+  auto& sun = GameCtxAPI::ctx.sun;
   if (lua_gettop(L) >= 3)
-    g.sun_pos = {(float)luaL_checknumber(L, 1), (float)luaL_checknumber(L, 2),
-                 (float)luaL_checknumber(L, 3)};
-  lua_pushnumber(L, g.sun_pos.x);
-  lua_pushnumber(L, g.sun_pos.y);
-  lua_pushnumber(L, g.sun_pos.z);
+    sun.pos = {(float)luaL_checknumber(L, 1), (float)luaL_checknumber(L, 2),
+               (float)luaL_checknumber(L, 3)};
+  lua_pushnumber(L, sun.pos.x);
+  lua_pushnumber(L, sun.pos.y);
+  lua_pushnumber(L, sun.pos.z);
   return 3;
 }
 
 // glints([mode]) -> visible, mode. mode is "gpu" or "cpu"; visible is last frame's glint count.
 static int l_glints(lua_State* L) {
-  auto& g = GameCtxAPI::glints;
+  auto& g = GameCtxAPI::ctx.sun_glints;
   if (lua_gettop(L) >= 1) {
     const char* mode = luaL_checkstring(L, 1);
     if (strcmp(mode, "gpu") == 0)
@@ -694,15 +694,14 @@ static int l_glints(lua_State* L) {
       LuaAPI::log("lua: glints: mode must be \"gpu\" or \"cpu\"");
   }
   lua_pushinteger(L, g.visible);
-  lua_pushstring(L, g.gpu_active() ? "gpu" : "cpu");
+  lua_pushstring(L, sun_glints_gpu_active(g) ? "gpu" : "cpu");
   return 2;
 }
 
 // glint_check() -> max_px_error, mismatches. Runs GPU and CPU on the same particles.
 static int l_glint_check(lua_State* L) {
   int bad = 0;
-  float err = GameCtxAPI::glints.compare_gpu_cpu(GameCtxAPI::particles.transforms, GameCtxAPI::ctx.camera,
-                                                 GetScreenWidth(), GetScreenHeight(), &bad);
+  float err = sun_glints_check(GameCtxAPI::ctx, &bad);
   lua_pushnumber(L, err);
   lua_pushinteger(L, bad);
   return 2;
@@ -840,14 +839,14 @@ static int l_cloud_export(lua_State* L) {
 // volumetric_fog([on]) -> on. The ray-marched fog drawn over the scene.
 static int l_volumetric_fog(lua_State* L) {
   if (lua_gettop(L) >= 1)
-    GameCtxAPI::vfog_enabled = lua_toboolean(L, 1);
-  lua_pushboolean(L, GameCtxAPI::vfog_enabled);
+    GameCtxAPI::ctx.v_fog.enabled = lua_toboolean(L, 1);
+  lua_pushboolean(L, GameCtxAPI::ctx.v_fog.enabled);
   return 1;
 }
 
 // particles([count]) -> count. Get or set how many tumbling triangles are drawn (0 hides them).
 static int l_particles(lua_State* L) {
-  auto& ps = GameCtxAPI::particles;
+  auto& ps = GameCtxAPI::ctx.particles;
   if (lua_gettop(L) >= 1) {
     ps.count = (int)luaL_checkinteger(L, 1);
     if (ps.count < 0)

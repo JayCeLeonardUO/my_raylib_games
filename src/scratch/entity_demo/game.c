@@ -1,7 +1,7 @@
 // Game logic for entity_demo: the rules the gameplay traits follow each frame. Everything in
-// update() (main.cpp) is engine side; game-specific trait behaviour goes here.
+// update() (update.c) is engine side; game-specific trait behaviour goes here.
 //
-// Unity-build style: main.cpp #includes this file inside namespace GameCtxAPI, just above
+// Unity-build style: main.cpp #includes this file inside namespace GameCtxAPI, above update.c's
 // update(), so it sees ctx, Entity and the trait macros. It is C++ despite the extension and is
 // not compiled on its own.
 //

@@ -8,7 +8,6 @@
 #include "imgui.h"
 #include "raylib.h"
 #include "raymath.h"
-#include "three_point_light_api.hpp"
 #include <cmath>
 #include <cstdlib>
 #include <vector>
@@ -96,12 +95,18 @@ struct System {
     }
   }
 
-  /// Call inside a 3D mode after ThreePointLight::begin_frame.
-  void draw() {
+  /// Call inside a 3D mode, after the three-point lighting has been set up for the frame.
+  /// `ctx` is the game context; it must carry the three-point lighting data as `ctx.three_point`.
+  /// The lit instanced draw, draw_mesh_instanced(), is found from that member's type, so this
+  /// header includes nothing of the lighting: a context without `three_point`, or with a type that
+  /// has no such draw, fails to compile here.
+  void draw(const auto& ctx)
+    requires requires { ctx.three_point; }
+  {
     if (!enabled || !loaded || transforms.empty())
       return;
     material.maps[MATERIAL_MAP_DIFFUSE].color = color;
-    ThreePointLight::draw_mesh_instanced(mesh, material, transforms.data(), (int)transforms.size());
+    draw_mesh_instanced(ctx.three_point, mesh, material, transforms.data(), (int)transforms.size());
   }
 
   void draw_imgui() {
