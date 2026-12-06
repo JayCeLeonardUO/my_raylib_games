@@ -8,5 +8,4 @@
 // sees Entity, EntityList, the trait macros and the draw helpers. C++ despite the extension; not
 // compiled on its own.
 
-#include "trait_systems/sweep_expired.c" // system_sweep_expired(ctx)
 #include "trait_systems/base_models.c" // system_draw_base_models(ctx)

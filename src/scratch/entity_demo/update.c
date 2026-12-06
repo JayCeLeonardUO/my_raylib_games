@@ -20,7 +20,20 @@ inline void update() {
   // sweep expired entities
   //
 
-  system_sweep_expired(ctx); // trait_systems/sweep_expired.c
+  {
+    float dt = GetFrameTime();
+    std::vector<thing_ref> expired;
+    for (auto& e : ctx.entities) {
+      e.life_time -= dt;
+      if (e.life_time <= 0.0f)
+        expired.push_back(e.this_ref());
+    }
+    for (auto& r : expired) {
+      if (r == ctx.selected)
+        ctx.selected = thing_ref::get_nil_ref();
+      ctx.entities.remove(r);
+    }
+  }
 
   //
   //  mouse ray collision
