@@ -169,7 +169,7 @@ def lint_members():
             # trait systems: only system_* functions, taking exactly the context
             if folder == "trait_systems" and depth == 0:
                 m = FUNC_DEF_RE.match(line)
-                if m and not line.lstrip().startswith(("template", "concept", "requires", "#")):
+                if m and not line.lstrip().startswith(("template", "concept", "requires", "#", "*", "/*", "//")):
                     name = m.group(1)
                     if not name.startswith("system_"):
                         err(f"`{name}`: functions in trait_systems/ are named "
