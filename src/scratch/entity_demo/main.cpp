@@ -325,10 +325,11 @@ inline State ctx; // Im not using a namspace becuse namespaces broke my reflecti
 
 /**
  * @brief Get the first hovered entity ref from the current frame.
+ * @param frame_buffer The frame buffer to read it from (ctx.frame_buffer).
  * @return The hovered entity ref, or nil if nothing is hovered.
  */
-inline thing_ref get_hovered() {
-  auto& hovered = ctx.frame_buffer.current().hovered;
+inline thing_ref get_hovered(FrameBuffer& frame_buffer) {
+  auto& hovered = frame_buffer.current().hovered;
   return hovered.empty() ? thing_ref::get_nil_ref() : hovered.front();
 }
 
@@ -344,8 +345,9 @@ inline float view_depth_of(Vector3 p) {
 /**
  * @brief Draw a small screen-space card next to the mouse: entity name + its log_text.
  * raylib only (no ImGui) so it renders identically in the web build.
+ * @param highlight_color Border and heading color (ctx.highlight_color).
  */
-inline void draw_hover_card(const Entity& e, Vector2 mouse) {
+inline void draw_hover_card(const Entity& e, Vector2 mouse, Color highlight_color) {
   const int font = 18, pad = 6, gap = 4;
   const char* head = e.model.valid() ? e.model.name : e._debug_name;
   const char* body = e.log_text.data();
@@ -358,8 +360,8 @@ inline void draw_hover_card(const Entity& e, Vector2 mouse) {
     y = mouse.y - 16 - h;
   Rectangle r = {x, y, (float)w, (float)h};
   DrawRectangleRec(r, Fade(BLACK, 0.75f));
-  DrawRectangleLinesEx(r, 1.0f, ctx.highlight_color);
-  DrawText(head, (int)x + pad, (int)y + pad, font, ctx.highlight_color);
+  DrawRectangleLinesEx(r, 1.0f, highlight_color);
+  DrawText(head, (int)x + pad, (int)y + pad, font, highlight_color);
   DrawText(body, (int)x + pad, (int)y + pad + font + gap, font, RAYWHITE);
 }
 

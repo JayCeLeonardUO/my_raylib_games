@@ -553,7 +553,7 @@ inline void update() {
   }
 
   RenderAPI::layer_start(RenderLayer::Highlight, ctx.camera);
-  if (auto& h = ctx.entities[get_hovered()]) {
+  if (auto& h = ctx.entities[get_hovered(ctx.frame_buffer)]) {
     if (h.render.visible && h.model.valid()) {
       draw_model_colored(h.model.name, entity_transform(h, h.scale * 1.1f), ctx.highlight_color);
     }
@@ -592,8 +592,8 @@ inline void update() {
   // entities above and the Highlight copy are what stay on screen)
   RenderAPI::layer_start(RenderLayer::Bloom, ctx.camera);
   system_draw_bloom_sources(ctx); // trait_systems/bloom_sources.c
-  if (auto& h =
-          ctx.entities[get_hovered()]) { // demo: the hovered item glows in the highlight color
+  // demo: the hovered item glows in the highlight color
+  if (auto& h = ctx.entities[get_hovered(ctx.frame_buffer)]) {
     if (h.render.visible && h.model.valid())
       draw_model_colored(h.model.name, entity_transform(h, h.scale * 1.1f), ctx.highlight_color);
   }
@@ -681,50 +681,14 @@ inline void update() {
       vfog_draw(ctx.v_fog, ctx);
   }
 
-  //
-  // draw animated texture entities
-  //
-
-  for (auto& e : ctx.entities) {
-    DECLARE_TRAIT(IS_ANIMATION,
-                  "visual: draws animation_id as a screen-space frame sequence; no model");
-    if (!HAS_TRAIT(e, IS_ANIMATION) || e.animation_id < 0)
-      continue;
-    float elapsed = ((float)GetTime() - e.animation_start_time) * e.animation_speed;
-
-    DECLARE_TRAIT(IS_LOOPING,
-                  "the IS_ANIMATION frame sequence wraps instead of holding the last frame");
-    bool looping = HAS_TRAIT(e, IS_LOOPING);
-
-    Texture2D* tex = AnimationRegistry::get_frame(e.animation_id, elapsed, looping);
-    if (!tex)
-      continue;
-    Vector2 screen = GetWorldToScreen(e.position, ctx.camera);
-    float draw_size = e.scale * 64.0f; // scale factor to screen pixels
-    Rectangle src = {0, 0, (float)tex->width, (float)tex->height};
-    Rectangle dst = {screen.x - draw_size * 0.5f, screen.y - draw_size * 0.5f, draw_size,
-                     draw_size};
-    DrawTexturePro(*tex, src, dst, {0, 0}, 0.0f, WHITE);
-  }
-
-  for (auto& e : ctx.entities) {
-    DECLARE_TRAIT(IS_TEXT, "visual: fading screen-space label from log_text (spawn_label)");
-    if (!HAS_TRAIT(e, IS_TEXT))
-      continue;
-    Vector2 screen = GetWorldToScreen(e.position, ctx.camera);
-    float alpha = Clamp(e.life_time / ctx.log_layout.fade_time_sec, 0.0f, 1.0f);
-    DrawText(e.log_text.data(), (int)screen.x, (int)screen.y, 20, RED);
-  }
+  // 2D overlays, straight onto the finished frame
+  system_draw_animations(ctx); // trait_systems/animations.c
+  system_draw_text_labels(ctx); // trait_systems/text_labels.c
 
   // sun glints: compute shader (or CPU fallback) finds particles mirroring the sun at the
   // camera and hands back screen positions; one uniform additive sprite is drawn at each.
   sun_glints_update(ctx); // non_entitys/sun_glints.c
   sun_glints_draw(ctx);
 
-  // hover card: a trait that also reads entity data (log_text), not just a bit
-  DECLARE_TRAIT(HOVER_CARD, "shows this entity's log_text in a card at the mouse while hovered");
-  if (auto& h = ctx.entities[get_hovered()]) {
-    if (HAS_TRAIT(h, HOVER_CARD))
-      draw_hover_card(h, frame.mouse);
-  }
+  system_draw_hover_card(ctx); // trait_systems/hover_card.c
 }

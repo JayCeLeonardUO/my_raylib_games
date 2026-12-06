@@ -72,7 +72,7 @@ Each entry names the trait that selects its entities. If it cannot, it is not a 
 - Now: `update.c` "bloom sources" loop (Bloom layer) and the `IS_BILLBOARD` loop (UI_World layer). The Highlight and Focus layers draw one entity each (hovered, selected); they are not trait loops and stay in `update()`.
 - Target: `trait_systems/bloom_sources.c` with `system_draw_bloom_sources(ctx)`, `trait_systems/billboards.c` with `system_draw_billboards(ctx)`.
 
-### [ ] S11 2D overlays
+### [x] S11 2D overlays
 - Selected by: `IS_ANIMATION`; `IS_TEXT`; `HOVER_CARD`.
 - Now: `update.c` "draw animated texture entities" (`IS_ANIMATION`), the `IS_TEXT` label loop, and the `HOVER_CARD` block.
 - Target: `trait_systems/animations.c` `system_draw_animations(ctx)`, `trait_systems/text_labels.c` `system_draw_text_labels(ctx)`, `trait_systems/hover_card.c` `system_draw_hover_card(ctx)`.
@@ -111,3 +111,7 @@ Things seen while converting that are not a doctrine move. Add to this list inst
 - A `BLOOM` + `IS_BILLBOARD` entity is drawn three times: its mesh by `system_draw_base_models`, a billboard in the Bloom layer, and a billboard in UI_World.
 - The doc comment above `draw_model_billboard` (`main.cpp`) still lists `transform` and `color`; the parameters are `position`, `size`, `tint`, `camera`.
 - `tools/doctrine_check.py` reads a word followed by `(` at the start of a doc-comment continuation line in `trait_systems/` as a function definition and fails the rule 4 naming lint (`layer_start(...)` and `update()` both tripped it). The S10 headers are worded around it.
+- `system_draw_text_labels` (`trait_systems/text_labels.c`) computes `alpha` from `e.life_time` and `ctx.log_layout.fade_time_sec` and never uses it: the label is drawn in solid `RED`, so the "fading" label does not fade. Moved as it was (S11); `log_layout` is in the concept only for that line.
+- `State::log_layout` is an unnamed struct, so a concept cannot name its type. `TextLabelsCtx` checks the field instead (`decltype(T::log_layout.fade_time_sec)` is `float`). Rule 3 would call it `log_layout_data`.
+- `view_depth_of()` (`main.cpp`) still reads the global `ctx.camera`, and `spawn_label()` the global `ctx.log_layout` and `ctx.entities`. Neither is called from `non_entitys/` or `trait_systems/` yet; whichever unit moves a caller has to give them parameters (rule 4).
+- The Highlight-layer and Bloom-layer "hovered item glows" blocks and the Focus-layer selection block in `update()` act on the hovered or selected entity with no trait; they are core by rule 1 and are not queued.

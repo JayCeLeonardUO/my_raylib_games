@@ -11,3 +11,6 @@
 #include "trait_systems/base_models.c" // system_draw_base_models(ctx)
 #include "trait_systems/billboards.c" // system_draw_billboards(ctx)
 #include "trait_systems/bloom_sources.c" // system_draw_bloom_sources(ctx)
+#include "trait_systems/animations.c" // system_draw_animations(ctx)
+#include "trait_systems/text_labels.c" // system_draw_text_labels(ctx)
+#include "trait_systems/hover_card.c" // system_draw_hover_card(ctx)
