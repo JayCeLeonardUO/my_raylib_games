@@ -297,6 +297,7 @@ def run_scene(out_dir, tag):
         time.sleep(1.0)
         game.run_lua("point_light(1, 1.5, 1)")
         game.run_lua("camera(6, 5, 6, 0, 0, 0)")
+        game.run_lua("volumetric_fog(true)")  # the default level may have switched it off
         time.sleep(1.0)
         game.run_lua(f'screenshot("{out_dir}/{tag}_fog_on.png")')
         time.sleep(0.7)

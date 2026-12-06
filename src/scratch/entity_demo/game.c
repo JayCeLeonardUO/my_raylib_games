@@ -246,7 +246,6 @@ inline void game_update() {
       auto& card = ctx.entities[ref];
       if (!card)
         break; // entity list is full
-      card.flags.is_collidable = 0;
       card_rank(card) = 2 + i % 13;
       card_suit(card) = i / 13;
       snprintf(card.log_text.data(), card.log_text.size(), "%s of %s",

@@ -16,3 +16,5 @@ inline constexpr int MAX_POINT_LIGHTS = 6;
 #include "non_entitys/sun_glints.c"           // sun_glints_data -> ctx.sun_glints (needs sun.c, and
                                               // src/mylibs/triangle_particles.hpp for ctx.particles)
 #include "non_entitys/camera_controller.c"    // camera_controller_data -> ctx.camera_controller
+#include "non_entitys/shimmer_donut.c"        // shimmer_donut_data -> ctx.shimmer_donut (needs
+                                              // src/mylibs/splat_cloud.hpp)

@@ -1,17 +1,17 @@
 // The frame for entity_demo: update() runs once per frame and does everything the engine does
-// with the entities, in order: sweep expired ones, input, movement, hitboxes, the game logic
+// with the entities, in order: sweep expired ones, input, movement, the game logic
 // (game_update() in game.c), then all of the rendering.
 //
 // Unity-build style: main.cpp #includes this file inside namespace GameCtxAPI, below game.c and
-// the level functions, so it sees ctx, Entity, the trait macros and everything defined above the
-// include. It is C++ despite the extension and is not compiled on its own.
+// the level functions, so it sees Entity, the trait macros and everything defined above the
+// include. The game context comes in as the argument (main.cpp passes the global ctx); nothing
+// in here names the global. It is C++ despite the extension and is not compiled on its own.
 
 /**
  * @brief Main per-frame update: sweeps expired entities, performs mouse ray picking,
- *        handles dragging, updates positions, ticks traits, detects collisions,
- *        processes cross-slash on mouse release, and renders all entities.
+ *        handles dragging, updates positions, ticks traits, and renders all entities.
  */
-inline void update() {
+inline void update(auto& ctx) {
   ctx.frame_buffer.advance();
   auto& frame = ctx.frame_buffer.current();
   const auto& last = ctx.frame_buffer.previous();
@@ -125,86 +125,6 @@ inline void update() {
   // nothing would change
 
   TraitAPI::tick_all(ctx.entities);
-
-  //
-  // entity collision update
-  //
-
-  {
-    std::vector<thing_ref> collidables;
-    for (auto& e : ctx.entities) {
-      if (e.flags.is_collidable)
-        collidables.push_back(e.this_ref());
-    }
-
-    for (size_t i = 0; i < collidables.size(); i++) {
-      auto& a = ctx.entities[collidables[i]];
-      if (!a)
-        continue;
-      for (size_t j = i + 1; j < collidables.size(); j++) {
-        auto& b = ctx.entities[collidables[j]];
-        if (!b)
-          continue;
-        if (!collides(a, b))
-          continue;
-        // I have both directions of the collision pair
-        // becuase I dont handle symmetric collisions
-        frame.collision_pairs.insert({a.this_ref(), b.this_ref()});
-        frame.collision_pairs.insert({b.this_ref(), a.this_ref()});
-      }
-    }
-    for (auto& pair : frame.collision_pairs) {
-      if (last.collision_pairs.count(pair))
-        continue;
-      auto& a = ctx.entities[pair.first];
-      auto& b = ctx.entities[pair.second];
-      if (a && b)
-        handle_pair(a, b);
-    }
-  }
-
-  //
-  // mouse up logic
-  //
-
-  if (!ImGui::GetIO().WantCaptureMouse && IsMouseButtonReleased(MOUSE_BUTTON_LEFT) &&
-      !last.dragging.empty()) {
-    for (auto& hit : frame.under_mouse) {
-      auto& target = ctx.entities[hit.ref];
-      if (!target || !HAS_TRAIT(target, WSAD))
-        continue;
-
-      TraceLog(LOG_INFO, "cross slash on: %s", target.model.name);
-      spawn_label(TextFormat("cross slash at (%.1f, %.1f, %.1f)", target.position.x,
-                             target.position.y, target.position.z),
-                  target.this_ref());
-
-      thing_ref spawner_ref = target.this_ref();
-      struct {
-        float dx, dz;
-        const char* name;
-      } dirs[] = {
-          {0, 1, "north slash hitbox"},      {0, -1, "south slash hitbox"},
-          {1, 0, "east slash hitbox"},       {-1, 0, "west slash hitbox"},
-          {-2, 0, "west west slash hitbox"},
-      };
-
-      for (auto& d : dirs) {
-        thing_ref ref = spawn({
-            .model_name = target.model.name,
-            .pos = {target.position.x + d.dx, target.position.y, target.position.z + d.dz},
-            .life_time = 1.0f,
-            .spawner = spawner_ref,
-            .debug_name = d.name,
-            .push_distance = 1.0f,
-        });
-        auto& ent = ctx.entities[ref];
-        ADD_TRAIT(ent, CROSS_SLASH_HITBOX);
-        ADD_TRAIT(ent, IS_HITBOX);
-      }
-      break;
-    }
-  }
 
   //
   // click to spawn 2d animation
@@ -453,6 +373,7 @@ inline void update() {
   // In pixelated mode it also renders the cloud to its low-resolution target here.
   ctx.cloud.compute(GetFrameTime(), ctx.camera);
   ctx.grass.compute(GetFrameTime(), ctx.camera);
+  shimmer_donut_update(ctx); // non_entitys/shimmer_donut.c
 
   RenderAPI::layer_start(RenderLayer::Background, ctx.camera);
   ThreePointLight::begin_frame(ctx.three_point, ctx.camera);
@@ -488,6 +409,7 @@ inline void update() {
   sun_draw_marker(ctx); // non_entitys/sun.c
   ctx.grass.draw();
   ctx.cloud.draw(); // splat cloud, step 2: instanced spheres, or the pixelated image of them
+  shimmer_donut_draw(ctx.shimmer_donut);
   system_draw_base_models(ctx); // trait_systems/base_models.c
 
   // debug: the entities again with the point-light shader. It passes the depth test at equal

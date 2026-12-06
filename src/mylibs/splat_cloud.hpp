@@ -17,7 +17,8 @@
 //     camera, moving and zooming do not re-sample the grid, so the pixels do not shimmer; only
 //     real changes of outline (orbiting, the wind) change pixels.
 //   0 PIXEL_SCREEN: the grid belongs to the screen (pixel_size screen pixels per cell). Shimmers
-//     whenever the cloud moves across the screen.
+//     whenever the cloud moves across the screen. With Params::ramp_per_fragment it is the very
+//     first pixelated version: the colour is also picked per fragment instead of per splat.
 //   3 PIXEL_PROBES: probe_count fixed orthographic cameras surround the cloud. Every texel any
 //     probe sees becomes one viewer-facing square at the texel's world position, so the cloud is
 //     covered with squares from every side. Nothing about a square depends on the view camera:
@@ -50,8 +51,9 @@ extern void (*glad_glMemoryBarrier)(unsigned int barriers);
 #else
 // Web build: WebGL 2 has no compute shaders, so nothing is baked there. The desktop build
 // saves its baked quads to a file (save_baked) and the web build loads and draws that file
-// (load_baked). Only the baked probe squares exist on the web; the smooth spheres and the
-// other pixel modes need the splats on the drawing side and stay desktop-only.
+// (load_baked). The screen grid (PIXEL_SCREEN) also works there from a saved splat list
+// (save_splats / splats_path): the spheres are drawn from that file instead of from the compute
+// shader's buffer. The smooth spheres and the other pixel modes stay desktop-only.
 #include <GLES3/gl3.h>
 #endif
 #include <cstdint>
@@ -132,6 +134,8 @@ struct Params {
                              {0.84f, 0.86f, 0.90f}, {0.98f, 0.98f, 0.98f}, {1.0f, 1.0f, 1.0f},
                              {1.0f, 1.0f, 1.0f},    {1.0f, 1.0f, 1.0f}}; // dark to light
   float dither = 0.0f;
+  bool ramp_per_fragment = false; // PIXEL_SCREEN only, the first version: each fragment picks its ramp
+                                  // colour from its own light, instead of one world-space band per splat
   float shade_smooth = 2.0f; // SDF step of the normal the ramp colour is picked from, in cells
   float pixel_scale = 1.2f; // PIXEL_CAPTURE / PIXEL_PROBES: square size; 1 = exact tiling seen from the probe
 };
@@ -180,10 +184,19 @@ struct System {
   std::string baked_path;        // the file this cloud uses when it draws from a baked file
   std::string baked_loaded_path; // what is in the quad buffer now ("" = not a baked file)
   bool baked_failed = false;     // baked_path could not be loaded; do not retry every frame
+  // splat file: the splats themselves, saved by the desktop build, for the web's PIXEL_SCREEN
+  std::string splats_path;        // the file this cloud's splats come from on the web
+  std::string splats_loaded_path; // what is in the web splat buffer now ("" = nothing)
+  bool splats_failed = false;     // splats_path could not be loaded; do not retry every frame
+  int web_splat_count = 0;
+  unsigned web_splat_vbo = 0;
+  bool web_splats_ok = false;     // the web build has the shaders and sphere for the splat file
   int baked_frames = 0, baked_bytes = 0;
   uint32_t baked_hash = 0;       // content_hash() of the settings the file was baked from
   float rank_bias = 0.0f;                    // PIXEL_PROBES: NDC depth per lattice rank, this frame
   Matrix capture_vp = {0};         // view * projection pixel_rt was rendered with this frame
+  float pass_range[2] = {0.01f, 1000.0f};  // near, far pixel_rt was rendered with this frame
+  float scene_range[2] = {0.01f, 1000.0f}; // near, far of the scene it is put back into
   Vector3 sprite_right = {0}, sprite_up = {0}; // PIXEL_PINNED: the quad's half-size axes
   Mesh sphere = {0};
   bool ready = false, failed = false;
@@ -225,6 +238,8 @@ struct System {
     sheet_valid = false;
     baked_path.clear();
     baked_failed = false;
+    splats_path.clear();
+    splats_failed = false;
   }
 
   /// PIXEL_PROBES: throw the baked quads away; they are rebuilt on the next frame.
@@ -322,6 +337,27 @@ struct System {
     rlSetVertexAttributeDivisor((unsigned)web_quad_loc, 1);
     rlDisableVertexArray();
     web_plain_vao = rlLoadVertexArray(); // for the full-screen triangle, which reads no attributes
+    // PIXEL_SCREEN from a splat file: the sphere mesh, with the splats as two per-instance attributes
+    draw_shader = load_web_shader("assets/shaders/cloud_splat_web.vs", "assets/shaders/cloud_splat.fs");
+    pixel_shader = load_web_shader("assets/shaders/cloud_pixel.vs", "assets/shaders/cloud_pixel.fs");
+    web_splats_ok = draw_shader.id != rlGetShaderIdDefault() && pixel_shader.id != rlGetShaderIdDefault();
+    if (web_splats_ok) {
+      sphere = GenMeshSphere(1.0f, 6, 10);
+      int loc_pos = rlGetLocationAttrib(draw_shader.id, "splat_pos_radius");
+      int loc_nrm = rlGetLocationAttrib(draw_shader.id, "splat_normal_band");
+      rlEnableVertexArray(sphere.vaoId);
+      web_splat_vbo = rlLoadVertexBuffer(nullptr, MAX_SPLATS * (int)sizeof(Splat), true);
+      rlSetVertexAttribute((unsigned)loc_pos, 4, RL_FLOAT, false, (int)sizeof(Splat), 0);
+      rlEnableVertexAttribute((unsigned)loc_pos);
+      rlSetVertexAttributeDivisor((unsigned)loc_pos, 1);
+      rlSetVertexAttribute((unsigned)loc_nrm, 4, RL_FLOAT, false, (int)sizeof(Splat), 16);
+      rlEnableVertexAttribute((unsigned)loc_nrm);
+      rlSetVertexAttributeDivisor((unsigned)loc_nrm, 1);
+      rlDisableVertexArray();
+      web_splats_ok = loc_pos >= 0 && loc_nrm >= 0;
+    }
+    if (!web_splats_ok)
+      TraceLog(LOG_WARNING, "SPLAT_CLOUD: web splat shaders failed to load: no screen-grid clouds");
     ready = true;
 #endif
     return ready;
@@ -361,6 +397,14 @@ struct System {
       rlUnloadVertexBuffer(web_vbo);
       rlUnloadVertexArray(web_vao);
       rlUnloadVertexArray(web_plain_vao);
+      if (draw_shader.id && draw_shader.id != rlGetShaderIdDefault())
+        UnloadShader(draw_shader);
+      if (pixel_shader.id && pixel_shader.id != rlGetShaderIdDefault())
+        UnloadShader(pixel_shader);
+      if (web_splat_vbo)
+        rlUnloadVertexBuffer(web_splat_vbo);
+      if (sphere.vaoId)
+        UnloadMesh(sphere);
     }
     unload_pixel_target();
     web_reset();
@@ -388,6 +432,12 @@ struct System {
       splat_count = wanted_count = 0;
       return;
     }
+#if defined(__EMSCRIPTEN__)
+    if (p.pixelate && std::clamp(p.pixel_mode, 0, 3) == PIXEL_SCREEN) {
+      compute_splat_file(cam);
+      return;
+    }
+#endif
     if (uses_baked()) {
       compute_baked(dt, cam);
       return;
@@ -473,18 +523,26 @@ struct System {
         sprite_up = Vector3Scale(Vector3CrossProduct(right, fwd), half);
         w = h = n;
       }
+      if (pixel_frame_mode == PIXEL_SCREEN) {
+        render_screen_grid(cam);
+        return;
+      }
       if (!ensure_target(pixel_rt, w, h))
         return;
       // Depth range for this pass. The scene's 0.01..1000 range leaves the depth buffer steps of
       // several millimetres at the cloud, coarser than the gaps between overlapping spheres, so
       // which sphere won a pixel was a coin toss that changed from frame to frame (z-fighting;
-      // the splats also arrive in a different order every frame). The pinned sprite does not
-      // share a depth buffer with the scene, so it can wrap the range tightly around the cloud.
+      // the splats also arrive in a different order every frame). This pass has its own depth
+      // buffer, so it wraps the range tightly around the cloud. The screen grid's depth does go
+      // back into the scene: draw() converts it from this range to the scene's (pass_range).
       double scene_near = rlGetCullDistanceNear(), scene_far = rlGetCullDistanceFar();
+      pass_range[0] = (float)scene_near, pass_range[1] = (float)scene_far;
+      scene_range[0] = (float)scene_near, scene_range[1] = (float)scene_far;
       if (pixel_frame_mode == PIXEL_PINNED) {
         float dist = Vector3Distance(cam.position, p.center);
         float reach = Vector3Length(p.half_extent) + p.cell_size * p.radius_scale * 2.0f;
-        rlSetClipPlanes(std::max(dist - reach, 0.05f), dist + reach);
+        pass_range[0] = std::max(dist - reach, 0.05f), pass_range[1] = dist + reach;
+        rlSetClipPlanes(pass_range[0], pass_range[1]);
       }
       BeginTextureMode(pixel_rt);
       ClearBackground(BLANK); // alpha 0 = this grid cell missed the cloud
@@ -499,6 +557,105 @@ struct System {
 #endif
   }
 
+  /// PIXEL_SCREEN: the spheres into a target pixel_size times smaller than the screen, from the
+  /// view camera. The pass has its own depth buffer, so it wraps the depth range tightly round
+  /// the cloud (the scene's 0.01..1000 is too coarse to tell overlapping spheres apart, and they
+  /// z-fight); draw() converts the depth back into the scene's range. Desktop and web.
+  void render_screen_grid(const Camera3D& cam) {
+    pixel_frame_mode = PIXEL_SCREEN;
+    p.pixel_size = std::clamp(p.pixel_size, 1, 64);
+    int w = std::max(1, GetScreenWidth() / p.pixel_size), h = std::max(1, GetScreenHeight() / p.pixel_size);
+    if (!ensure_target(pixel_rt, w, h))
+      return;
+    double scene_near = rlGetCullDistanceNear(), scene_far = rlGetCullDistanceFar();
+    scene_range[0] = (float)scene_near, scene_range[1] = (float)scene_far;
+    float dist = Vector3Distance(cam.position, p.center);
+    float reach = Vector3Length(p.half_extent) + p.cell_size * p.radius_scale * 2.0f;
+    pass_range[0] = std::max(dist - reach, 0.05f), pass_range[1] = dist + reach;
+    rlSetClipPlanes(pass_range[0], pass_range[1]);
+    BeginTextureMode(pixel_rt);
+    ClearBackground(BLANK); // alpha 0 = this grid cell missed the cloud
+    BeginMode3D(cam);
+    capture_vp = MatrixMultiply(rlGetMatrixModelview(), rlGetMatrixProjection());
+    draw_splats(p.ramp_per_fragment ? 3 : 1);
+    EndMode3D();
+    EndTextureMode();
+    rlSetClipPlanes(scene_near, scene_far);
+    pixel_drawn = true;
+  }
+
+  // ---- splat file: the splats themselves, for the web's screen grid ----
+  struct SplatsHeader {
+    char magic[4]; // "SPL1"
+    int32_t count;
+    uint32_t settings; // content_hash() when it was saved
+  };
+
+  /// Desktop: write this frame's splats to `path`. @return bytes written, 0 when nothing was.
+  int save_splats(const char* path) {
+#if !defined(__EMSCRIPTEN__)
+    if (!ready || splat_count <= 0) {
+      TraceLog(LOG_WARNING, "SPLAT_CLOUD: save_splats: no splats this frame (is the cloud on?)");
+      return 0;
+    }
+    SplatsHeader hd = {};
+    std::memcpy(hd.magic, "SPL1", 4);
+    hd.count = splat_count;
+    hd.settings = content_hash();
+    std::vector<unsigned char> out(sizeof(hd) + (size_t)splat_count * sizeof(Splat));
+    std::memcpy(out.data(), &hd, sizeof(hd));
+    rlReadShaderBuffer(ssbo_splats, out.data() + sizeof(hd), (unsigned)splat_count * sizeof(Splat), 0);
+    if (!SaveFileData(path, out.data(), (int)out.size()))
+      return 0;
+    TraceLog(LOG_INFO, "SPLAT_CLOUD: saved %d splats to %s (%d bytes)", splat_count, path, (int)out.size());
+    return (int)out.size();
+#else
+    (void)path;
+    return 0;
+#endif
+  }
+
+  /// Web: PIXEL_SCREEN from the splat file. Loads it once, then renders the screen grid each frame.
+  void compute_splat_file(const Camera3D& cam) {
+#if defined(__EMSCRIPTEN__)
+    splat_count = 0;
+    if (!web_splats_ok || splats_path.empty())
+      return;
+    if (splats_loaded_path != splats_path) {
+      if (splats_failed)
+        return;
+      int size = 0;
+      unsigned char* data = LoadFileData(splats_path.c_str(), &size);
+      SplatsHeader hd = {};
+      bool ok = data && size >= (int)sizeof(hd);
+      if (ok) {
+        std::memcpy(&hd, data, sizeof(hd));
+        ok = std::memcmp(hd.magic, "SPL1", 4) == 0 && hd.count > 0 && hd.count <= MAX_SPLATS &&
+             size >= (int)(sizeof(hd) + (size_t)hd.count * sizeof(Splat));
+      }
+      if (ok) {
+        rlUpdateVertexBuffer(web_splat_vbo, data + sizeof(hd), hd.count * (int)sizeof(Splat), 0);
+        web_splat_count = hd.count;
+        splats_loaded_path = splats_path;
+        if (hd.settings != content_hash())
+          TraceLog(LOG_WARNING, "SPLAT_CLOUD: %s was saved from other settings than the level has now",
+                   splats_path.c_str());
+      }
+      if (data)
+        UnloadFileData(data);
+      if (!ok) {
+        TraceLog(LOG_WARNING, "SPLAT_CLOUD: could not load splats from %s", splats_path.c_str());
+        splats_failed = true;
+        return;
+      }
+    }
+    splat_count = web_splat_count;
+    render_screen_grid(cam);
+#else
+    (void)cam;
+#endif
+  }
+
   /// A vertex array that reads no attributes, for shaders that build their shape from gl_VertexID.
   unsigned plain_vao() const {
 #if defined(__EMSCRIPTEN__)
@@ -510,6 +667,11 @@ struct System {
 
   void web_reset() {
     web_vao = web_vbo = web_plain_vao = 0;
+    web_splat_vbo = 0;
+    web_splat_count = 0;
+    web_splats_ok = false;
+    splats_loaded_path.clear();
+    splats_failed = false;
     baked_loaded_path.clear();
     baked_failed = false;
   }
@@ -566,7 +728,7 @@ struct System {
   uint32_t content_hash() {
     static const char* const look_only[] = {"use_baked", "sheet_hold", "sheet_fps", "pixel_scale", "show_box", "color_r",
                                             "color_g",   "color_b",    "normal_blend", "pixel_size", "pixelate", "pixel_mode",
-                                            "probe_snap", "sheet"};
+                                            "probe_snap", "sheet", "ramp_per_fragment"};
     uint32_t h = 2166136261u;
     auto mix = [&h](double v) {
       float f = (float)v;
@@ -1040,7 +1202,8 @@ struct System {
       return;
     if (p.draw_box)
       DrawCubeWiresV(p.center, Vector3Scale(p.half_extent, 2.0f), YELLOW);
-    if (uses_baked()) {
+    bool screen_grid = pixel_drawn && pixel_frame_mode == PIXEL_SCREEN;
+    if (uses_baked() && !screen_grid) {
       if (pixel_drawn)
         draw_composite();
       return;
@@ -1066,16 +1229,21 @@ struct System {
       draw_sprite();
       return;
     }
+#endif
+    if (!screen_grid)
+      return;
     rlDrawRenderBatchActive();
     rlEnableShader(pixel_shader.id);
     int slot_color = 0, slot_depth = 1;
     rlSetUniform(GetShaderLocation(pixel_shader, "tex_color"), &slot_color, RL_SHADER_UNIFORM_INT, 1);
     rlSetUniform(GetShaderLocation(pixel_shader, "tex_depth"), &slot_depth, RL_SHADER_UNIFORM_INT, 1);
+    rlSetUniform(GetShaderLocation(pixel_shader, "pass_range"), pass_range, RL_SHADER_UNIFORM_VEC2, 1);
+    rlSetUniform(GetShaderLocation(pixel_shader, "scene_range"), scene_range, RL_SHADER_UNIFORM_VEC2, 1);
     rlActiveTextureSlot(1);
     rlEnableTexture(pixel_rt.depth.id);
     rlActiveTextureSlot(0);
     rlEnableTexture(pixel_rt.texture.id);
-    rlEnableVertexArray(sphere.vaoId); // any VAO: the shader builds its triangle from gl_VertexID
+    rlEnableVertexArray(plain_vao()); // any VAO: the shader builds its triangle from gl_VertexID
     rlDrawVertexArray(0, 3);
     rlDisableVertexArray();
     rlActiveTextureSlot(1);
@@ -1083,7 +1251,6 @@ struct System {
     rlActiveTextureSlot(0);
     rlDisableTexture();
     rlDisableShader();
-#endif
   }
 
   /// Save the low-resolution cloud image of the last frame as a PNG (transparent where it missed).
@@ -1341,13 +1508,20 @@ struct System {
   }
 
   /// The instanced sphere draw, into whatever target and 3D mode is current.
-  /// ramp_mode: 0 = smooth lit spheres, 1 = flat ramp colour per splat, 2 = the ramp band as a value.
+  /// ramp_mode: 0 = smooth lit spheres, 1 = flat ramp colour per splat, 2 = the ramp band as a value,
+  /// 3 = ramp colour picked per fragment from its light (Params::ramp_per_fragment).
   void draw_splats(int ramp_mode) {
-#if !defined(__EMSCRIPTEN__)
+#if defined(__EMSCRIPTEN__)
+    if (!web_splats_ok)
+      return;
+#endif
     rlDrawRenderBatchActive(); // flush raylib's own batch before issuing a raw draw
     int ramp_on = ramp_mode;
     SetShaderValue(draw_shader, GetShaderLocation(draw_shader, "use_ramp"), &ramp_on, SHADER_UNIFORM_INT);
     SetShaderValueV(draw_shader, GetShaderLocation(draw_shader, "ramp"), p.ramp, SHADER_UNIFORM_VEC3, MAX_RAMP);
+    int ramp_count = std::clamp(p.ramp_count, 1, MAX_RAMP);
+    SetShaderValue(draw_shader, GetShaderLocation(draw_shader, "ramp_count"), &ramp_count, SHADER_UNIFORM_INT);
+    SetShaderValue(draw_shader, GetShaderLocation(draw_shader, "dither"), &p.dither, SHADER_UNIFORM_FLOAT);
 
     Vector3 sun = Vector3Normalize(p.sun_dir);
     float by = shade_bottom(), ty = shade_top();
@@ -1361,7 +1535,9 @@ struct System {
     rlEnableShader(draw_shader.id);
     rlSetUniformMatrix(GetShaderLocation(draw_shader, "mvp"),
                        MatrixMultiply(rlGetMatrixModelview(), rlGetMatrixProjection()));
+#if !defined(__EMSCRIPTEN__)
     rlBindShaderBuffer(ssbo_splats, 1);
+#endif
     rlEnableVertexArray(sphere.vaoId);
     if (sphere.indices)
       rlDrawVertexArrayElementsInstanced(0, sphere.triangleCount * 3, 0, splat_count);
@@ -1369,9 +1545,6 @@ struct System {
       rlDrawVertexArrayInstanced(0, sphere.vertexCount, splat_count);
     rlDisableVertexArray();
     rlDisableShader();
-#else
-    (void)ramp_mode;
-#endif
   }
 
   // ---- parameters by name (for script bindings) ----
@@ -1422,6 +1595,7 @@ struct System {
         {"pixel_size", Kind::Int, &p.pixel_size},
         {"ramp_steps", Kind::Int, &p.ramp_count},
         {"dither", Kind::Float, &p.dither},
+        {"ramp_per_fragment", Kind::Bool, &p.ramp_per_fragment},
         {"shade_smooth", Kind::Float, &p.shade_smooth},
         {"pixel_mode", Kind::Int, &p.pixel_mode}, // 0 screen grid, 1 capture camera, 2 pinned to the cloud, 3 probes
         {"probes", Kind::Int, &p.probe_count},

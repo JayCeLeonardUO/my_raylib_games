@@ -88,14 +88,13 @@ Not queued and not to be moved. These select no trait; they are how entities exi
 - mouse ray picking: finds the entity under the mouse.
 - entity dragging: moves the picked entity.
 - entity position update: every entity.
-- entity collision update: every pair. `handle_pair()` reacts to traits, but the loop does not select by one.
 - seed deck sweep: walks a group ring, not a trait.
 
 ## Noticed, not queued
 
 Things seen while converting that are not a doctrine move. Add to this list instead of fixing them in a move commit (rule 8).
 
-- Cross slash ("mouse up logic") and click-to-spawn animation in `update()` are input handlers that spawn entities and add traits to them. They select no entities by trait, so they are not trait systems; they stay in `update()` until there is a level for input actions.
+- Click-to-spawn animation in `update()` is an input handler that spawns an entity and adds a trait to it. It selects no entities by trait, so it is not a trait system; it stays in `update()` until there is a level for input actions.
 - The splat cloud has its own `sun_dir`; there are two suns. Pointing it at `ctx.sun` changes the cloud's lighting and invalidates `assets/baked/*.quads`.
 - `non_entitys/vfog.c` predates the naming and exact-type rules (`VFog`, `convertible_to`).
 - `sun_glints_compute_gpu` looks up its uniform locations every frame.

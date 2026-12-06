@@ -55,6 +55,9 @@ cloud_ramp(84, 94, 122, 125, 135, 161, 171, 179, 196, 214, 219, 230, 250, 250, 2
 cloud_baked("assets/baked/donut_cloud.quads")
 cloud(true)
 
+-- For comparison with the very first pixelated donut, the one that shimmers when the camera
+-- moves: load_level("shimmer_donut.lua") shows both side by side.
+
 -- grass: long tufts under the donut. The same pipeline as the cloud (SDF in the compute shader ->
 -- splats -> probe cameras -> baked squares), run by a second system with shape 2; every cloud_param
 -- name works with grass_param. The sway is driven by brownian noise sampled at each tuft's root:

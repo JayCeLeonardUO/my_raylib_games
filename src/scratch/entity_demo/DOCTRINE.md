@@ -6,7 +6,7 @@ mechanically; `DOCTRINE_QUEUE.md` lists what has not been converted yet.
 
 ## 1. Three levels
 
-- **Core** is how entities exist at all: the lifetime sweep, the position update, collision,
+- **Core** is how entities exist at all: the lifetime sweep, the position update,
   picking, dragging, walking a group. It acts on every entity, or on the one under the mouse, and
   no trait selects what it acts on. It is nearer the thing-ref library than any feature. **Core
   stays in `update()`**; it is not moved anywhere.

@@ -234,8 +234,6 @@ static int l_set_flag(lua_State* L) {
     if (i == idx) {
       if (strcmp(flag, "is_draggable") == 0)
         e.flags.is_draggable = val;
-      else if (strcmp(flag, "is_collidable") == 0)
-        e.flags.is_collidable = val;
       else if (strcmp(flag, "is_highlightable") == 0)
         e.flags.is_highlightable = val;
       else {
@@ -728,6 +726,8 @@ static int splat_toggle(lua_State* L, SplatCloud::System& c) {
 static int l_cloud(lua_State* L) { return splat_toggle(L, GameCtxAPI::ctx.cloud); }
 // grass([on]) -> the same as cloud(), for the grass (a second splat system; see grass_param).
 static int l_grass(lua_State* L) { return splat_toggle(L, GameCtxAPI::ctx.grass); }
+// shimmer_donut([on]) -> the same as cloud(), for the first pixelated donut (non_entitys/shimmer_donut.c).
+static int l_shimmer_donut(lua_State* L) { return splat_toggle(L, GameCtxAPI::ctx.shimmer_donut.cloud); }
 
 static int splat_box(lua_State* L, SplatCloud::System& sys) {
   auto& p = sys.p;
@@ -777,6 +777,43 @@ static int splat_param(lua_State* L, SplatCloud::System& c) {
 static int l_cloud_param(lua_State* L) { return splat_param(L, GameCtxAPI::ctx.cloud); }
 // grass_param([name], [value]) -> value. The same settings as cloud_param, for the grass.
 static int l_grass_param(lua_State* L) { return splat_param(L, GameCtxAPI::ctx.grass); }
+// shimmer_donut_grass([on], [baked_path]) -> on. Put a patch of grass under the shimmer donut: a copy of the
+// grass as it is set up now (grass_param ...), moved under it. Call it after the level's grass settings.
+// baked_path is the patch's own quad file, which the web build draws.
+static int l_shimmer_donut_grass(lua_State* L) {
+  auto& d = GameCtxAPI::ctx.shimmer_donut;
+  if (lua_gettop(L) >= 1)
+    shimmer_donut_copy_grass(d, GameCtxAPI::ctx.grass.p, lua_toboolean(L, 1), luaL_optstring(L, 2, ""));
+  lua_pushboolean(L, d.grass.p.enabled);
+  return 1;
+}
+// is_web() -> bool. True in the browser build (no compute shaders; clouds and grass come from baked files).
+static int l_is_web(lua_State* L) {
+#if defined(__EMSCRIPTEN__)
+  lua_pushboolean(L, 1);
+#else
+  lua_pushboolean(L, 0);
+#endif
+  return 1;
+}
+// shimmer_donut_baked([path]) -> path. Name the splat file the web build draws the shimmer donut from.
+static int l_shimmer_donut_baked(lua_State* L) {
+  auto& c = GameCtxAPI::ctx.shimmer_donut.cloud;
+  if (lua_gettop(L) >= 1) {
+    c.splats_path = luaL_checkstring(L, 1);
+    c.splats_failed = false;
+  }
+  lua_pushstring(L, c.splats_path.c_str());
+  return 1;
+}
+// shimmer_donut_bake_save() -> bytes. Desktop: write the shimmer donut's splat file and its grass patch's
+// quad file (the ones named in the level). 0 = not written yet (the grass loop is still baking; see the log).
+static int l_shimmer_donut_bake_save(lua_State* L) {
+  lua_pushinteger(L, shimmer_donut_save(GameCtxAPI::ctx.shimmer_donut));
+  return 1;
+}
+// shimmer_donut_param([name], [value]) -> value. The same settings as cloud_param, for the shimmer donut.
+static int l_shimmer_donut_param(lua_State* L) { return splat_param(L, GameCtxAPI::ctx.shimmer_donut.cloud); }
 
 static int splat_ramp(lua_State* L, SplatCloud::System& sys) {
   auto& p = sys.p;
@@ -885,7 +922,7 @@ inline const LuaAPI::Binding BINDINGS[] = {
     {"set_text", l_set_text, "set_text(index, text) -> bool",
      "set the entity's log_text (shown by hover_card and is_text)"},
     {"set_flag", l_set_flag, "set_flag(index, flag, bool)",
-     "flags: is_draggable is_collidable is_highlightable"},
+     "flags: is_draggable is_highlightable"},
     // --- traits ---
     {"trait_add", l_trait_add, "trait_add(index, trait_name) -> bool",
      "attach a trait; false if the index or the name is unknown (see traits())"},
@@ -915,6 +952,17 @@ inline const LuaAPI::Binding BINDINGS[] = {
      "run the compute shader and the CPU path on the same frame; -1 if no GPU"},
     {"particles", l_particles, "particles([count]) -> count",
      "how many tumbling triangle particles are drawn (one instanced call); 0 hides them"},
+    {"shimmer_donut", l_shimmer_donut, "shimmer_donut([on]) -> on, splats, ...",
+     "the first pixelated donut (screen-fixed grid, shimmers), drawn beside the current one for comparison"},
+    {"shimmer_donut_grass", l_shimmer_donut_grass, "shimmer_donut_grass([on], [baked_path]) -> on",
+     "grass under the shimmer donut: a copy of the grass as set up now (baked squares), moved under it"},
+    {"is_web", l_is_web, "is_web() -> bool", "true in the browser build"},
+    {"shimmer_donut_baked", l_shimmer_donut_baked, "shimmer_donut_baked([path]) -> path",
+     "the splat file the web build draws the shimmer donut from"},
+    {"shimmer_donut_bake_save", l_shimmer_donut_bake_save, "shimmer_donut_bake_save() -> bytes",
+     "desktop: save the shimmer donut's splats and its grass quads for the web build"},
+    {"shimmer_donut_param", l_shimmer_donut_param, "shimmer_donut_param([name], [value]) -> value",
+     "get/set one of its settings; the names are cloud_param's (pixel_size, dither, ramp_per_fragment, ...)"},
     {"cloud", l_cloud, "cloud([on]) -> on, splats, quads, bakes, update_ms, sheet_frames",
      "splat cloud: compute-shader SDF placing instanced spheres (desktop only); splats is last frame's count"},
     {"cloud_box", l_cloud_box, "cloud_box([x, y, z, [hx, hy, hz]]) -> x, y, z, hx, hy, hz",

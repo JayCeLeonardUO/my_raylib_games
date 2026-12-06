@@ -103,14 +103,12 @@ struct Entity : thing_base {
   float scale = make_unset<float>();
 
   // action velocity
-  float push_distance = make_unset<float>();
 
   // entity velocity
   Vector3 velocity = make_unset<Vector3>(); // when something hits something with an unset velocity
                                             // should stop and list the colission velocity
 
   struct {
-    uint8_t is_collidable : 1;
     uint8_t is_highlightable : 1;
     uint8_t is_draggable : 1;
   } flags = {};
@@ -146,8 +144,6 @@ using EntityList = things_list<Entity, MAX_ENTITIES>;
 #include <algorithm>
 #include <unordered_set>
 
-using Pair = std::pair<thing_ref, thing_ref>;
-
 namespace std {
 template <> struct hash<thing_ref> {
   /** @brief Hash a thing_ref by combining kind, index, and generation ID. */
@@ -155,14 +151,6 @@ template <> struct hash<thing_ref> {
     size_t h = std::hash<int>{}((int)r.kind);
     h ^= std::hash<int>{}(r.idx) << 1;
     h ^= std::hash<int>{}(r.gen_id) << 2;
-    return h;
-  }
-};
-template <> struct hash<Pair> {
-  /** @brief Hash a pair of thing_refs for use in collision pair sets. */
-  size_t operator()(const Pair& p) const {
-    size_t h = std::hash<thing_ref>{}(p.first);
-    h ^= std::hash<thing_ref>{}(p.second) << 1;
     return h;
   }
 };
@@ -185,7 +173,6 @@ struct FrameCtx {
     float distance;
   };
   std::vector<RayHit> under_mouse;
-  std::unordered_set<Pair> collision_pairs;
   std::vector<thing_ref> hovered;
   std::unordered_set<thing_ref> dragging;
 };
@@ -219,7 +206,7 @@ inline Camera3D default_camera() {
 
 // Level files: Lua scripts that build a scene. See load_pending_level().
 inline constexpr const char* LEVEL_DIR = "assets/level_file"; // desktop_only/ in it is not in the web build
-inline constexpr const char* DEFAULT_LEVEL = "donut.lua"; // on the web its cloud and grass come from assets/baked
+inline constexpr const char* DEFAULT_LEVEL = "shimmer_donut.lua"; // on the web everything in it comes from assets/baked
 
 /// Point lights: settings, per-frame status, and the shadow cubes and G-buffer textures other
 /// passes read (the fog marches through the cubes). Lives in State as ctx.point_lights. The cubes
@@ -324,6 +311,7 @@ struct State {
   // ---- splat systems (src/mylibs/splat_cloud.hpp); level state, set up by a level ----
   SplatCloud::System cloud; // compute-shader SDF cloud drawn as instanced spheres
   SplatCloud::System grass; // the same system with shape 2 (grass tufts)
+  shimmer_donut_data shimmer_donut; // non_entitys/shimmer_donut.c: the first pixelated donut, for comparison
 
   // ---- levels ----
   std::string current_level; // file name in LEVEL_DIR of the level that is loaded
@@ -510,7 +498,6 @@ struct SpawnArgs {
   float life_time = INFINITY;
   thing_ref spawner = thing_ref::get_nil_ref();
   const char* debug_name = "default_name";
-  float push_distance = make_unset<float>();
 };
 
 /**
@@ -532,9 +519,6 @@ inline thing_ref spawn(const SpawnArgs& args) {
   ent.spawner = args.spawner;
   ent._debug_name = args.debug_name;
 
-  if (args.push_distance != make_unset<float>()) {
-    ent.push_distance = args.push_distance;
-  }
 
   if (args.spawner != thing_ref::get_nil_ref()) {
     Entity& parent = ctx.entities[args.spawner];
@@ -543,7 +527,6 @@ inline thing_ref spawn(const SpawnArgs& args) {
   }
 
   ent.flags.is_highlightable = 1;
-  ent.flags.is_collidable = 1;
 
   thing_ref ref = ctx.entities.add(ent);
 
@@ -558,19 +541,6 @@ inline void clear_entities() {
   // addresses entities by spawn order (seeds.lua) still works after a wipe
   ctx.entities.clear();
   ctx.selected = thing_ref::get_nil_ref();
-}
-
-// ---- collision / pair handling ----
-/**
- * @brief Test AABB collision between two entities.
- * @param a First entity.
- * @param b Second entity.
- * @return True if their world bounding boxes overlap.
- */
-inline bool collides(const Entity& a, const Entity& b) {
-  BoundingBox ba = compute_world_bbox(a);
-  BoundingBox bb = compute_world_bbox(b);
-  return CheckCollisionBoxes(ba, bb);
 }
 
 /**
@@ -596,71 +566,6 @@ inline void entity_update_position(thing_ref ref, Vector3 pos) {
   }
 
   e.position = pos;
-}
-
-/**
- * @brief Handle a newly detected collision between two entities.
- *
- * Processes pickup collection and cross-slash hit reactions.
- * Ignores pairs where one entity spawned the other.
- *
- * @param a First colliding entity.
- * @param b Second colliding entity.
- */
-inline void handle_pair(Entity& a, Entity& b) {
-
-  // chidren can't collide with their parents
-  if (a.spawner == b.this_ref() || b.spawner == a.this_ref()) {
-    return;
-  }
-
-  DECLARE_TRAIT(CROSS_SLASH_HITBOX,
-                "short-lived hitbox spawned by a cross slash; hits what it touches");
-  if (HAS_TRAIT(a, CROSS_SLASH_HITBOX) && HAS_TRAIT(b, CROSS_SLASH_HITBOX)) {
-    return;
-  }
-
-  // if a has push distance and b is pushable, set b's velocity from the action
-  DECLARE_TRAIT(IS_PUSHABLE, "takes velocity from pushes and from moving entities that hit it");
-  if (!is_unset(a.push_distance) && HAS_TRAIT(b, IS_PUSHABLE)) {
-    Vector3 dir = Vector3Subtract(b.position, a.position);
-    dir.y = 0;
-    float len = Vector3Length(dir);
-    if (len > 0.001f) {
-      dir = Vector3Scale(dir, 1.0f / len);
-      b.velocity = Vector3Scale(dir, a.push_distance);
-    }
-  }
-
-  DECLARE_TRAIT(WSAD, "player: moves with WASD, can pick things up and cross slash");
-  DECLARE_TRAIT(PICKUP, "collected (removed) when a WSAD entity touches it");
-  if (HAS_TRAIT(a, WSAD) && HAS_TRAIT(b, PICKUP)) {
-    GameConsoleAPI::print(std::string("Picked up ") + (b.model.valid() ? b.model.name : "???"));
-    spawn_label(TextFormat("Picked up %s", b.model.valid() ? b.model.name : "???"));
-    ctx.entities.remove(b.this_ref());
-  }
-
-  if (HAS_TRAIT(a, CROSS_SLASH_HITBOX)) {
-    GameConsoleAPI::print(std::string("cross slash hit ") +
-                          (b.model.valid() ? b.model.name : "???"));
-    spawn_label(TextFormat("cross slash hit %s", b.model.valid() ? b.model.name : "???"),
-                a.this_ref());
-    TraceLog(LOG_INFO, "cross slash hit %s", b._debug_name);
-  }
-
-  // moving entity hits a stationary entity
-  if (!is_unset(a.velocity) && is_unset(b.velocity)) {
-    float speed = Vector3Length(a.velocity);
-    spawn_label(TextFormat("hit %s (%.1f)", b.model.valid() ? b.model.name : "???", speed),
-                a.this_ref());
-
-    if (HAS_TRAIT(b, IS_PUSHABLE)) {
-      // transfer velocity to b
-      b.velocity = a.velocity;
-    }
-    // a stops
-    a.velocity = make_unset<Vector3>();
-  }
 }
 
 /** @brief Make `anchor` the head of group `gid` as an empty ring (next -> self). */
@@ -737,7 +642,6 @@ inline thing_ref spawn_point_light(Vector3 pos) {
   ModelAPI::load("point_light", GenMeshSphere(0.12f, 12, 12));
   thing_ref light = spawn({.model_name = "point_light", .pos = pos, .debug_name = "point_light"});
   if (auto& e = ctx.entities[light]) {
-    e.flags.is_collidable = 0;
     e.bloom_color = ctx.point_lights.color;
     ADD_TRAIT(e, POINT_LIGHT);
     ADD_TRAIT(e, BLOOM);
@@ -773,7 +677,7 @@ inline void request_level(const std::string& name) { ctx.pending_level = name; }
  */
 inline void reset_level() {
   clear_entities(); // also clears the selection. refs are generational, so stale ones resolve to nil
-  ctx.frame_buffer = FrameBuffer{}; // hover, drag and collision pairs of the old scene
+  ctx.frame_buffer = FrameBuffer{}; // hover and drag state of the old scene
   for (auto& head : ctx.group_heads)
     head = thing_ref::get_nil_ref();
   ctx.turn = 0;
@@ -784,6 +688,7 @@ inline void reset_level() {
   ctx.camera = default_camera();
   ctx.grass.reset();
   ctx.cloud.reset(); // a level turns the cloud on if it wants one
+  shimmer_donut_reset(ctx.shimmer_donut); // non_entitys/shimmer_donut.c; off until asked for
 
   game_reset();
 
@@ -1200,6 +1105,12 @@ inline void draw_imgui() {
       ctx.cloud.draw_imgui();
     }
 
+    if (ImGui::CollapsingHeader("Shimmer Donut (first version)")) {
+      ImGui::PushID("shimmer_donut");
+      shimmer_donut_imgui(ctx.shimmer_donut); // non_entitys/shimmer_donut.c
+      ImGui::PopID();
+    }
+
     if (ImGui::CollapsingHeader("Splat Grass")) {
       ImGui::PushID("splat_grass");
       ctx.grass.draw_imgui();
@@ -1330,7 +1241,7 @@ static void frame() {
 
   BeginDrawing();
   ClearBackground(DARKGRAY);
-  GameCtxAPI::update();
+  GameCtxAPI::update(GameCtxAPI::ctx);
   GameCtxAPI::draw_imgui();
   DrawFPS(10, 10);
   EntityDemoLua::take_pending_screenshot();
@@ -1369,7 +1280,6 @@ int main() {
   // here.
   TraitAPI::set_hooks(TraitId::WSAD, wsad_init, wsad_update);
   TraitAPI::set_hooks(TraitId::PICKUP, pickup_init, pickup_update);
-  TraitAPI::set_hooks(TraitId::CROSS_SLASH_HITBOX, pickup_init, pickup_update);
   TraitAPI::set_hooks(TraitId::IS_ANIMATION, animation_init, animation_update);
 
   GameConsoleAPI::print("Press ~ for console.");
@@ -1395,6 +1305,7 @@ int main() {
   sun_glints_unload(GameCtxAPI::ctx.sun_glints);
   GameCtxAPI::ctx.cloud.unload();
   GameCtxAPI::ctx.grass.unload();
+  shimmer_donut_unload(GameCtxAPI::ctx.shimmer_donut);
   GameCtxAPI::ctx.particles.unload();
   ground_unload(GameCtxAPI::ctx.ground);
   ThreePointLight::shutdown(GameCtxAPI::ctx.three_point);

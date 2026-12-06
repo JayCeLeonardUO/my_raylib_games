@@ -242,6 +242,10 @@ game_embed_files(entity_demo
   assets/shaders/cloud_pixel_world.fs
   assets/shaders/cloud_pixel.vs
   assets/shaders/cloud_sprite.fs
+  # the shimmer donut on the web: spheres from a saved splat file, on a screen-fixed grid
+  assets/shaders/cloud_splat_web.vs
+  assets/shaders/cloud_splat.fs
+  assets/shaders/cloud_pixel.fs
 )
 
 # ImGui prototype

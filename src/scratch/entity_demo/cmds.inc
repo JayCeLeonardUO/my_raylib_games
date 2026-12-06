@@ -20,6 +20,7 @@ REGISTER_CMD(spawn_player, "spawn_player <model> [x y z]", {
   if (ref.kind == ilist_kind::nil)
     return std::string("Failed");
   auto& e = GameCtxAPI::ctx.entities[ref];
+  DECLARE_TRAIT(WSAD, "player: moves with WASD");
   if (e)
     ADD_TRAIT(e, WSAD);
   return "Spawned player " + name;
@@ -42,6 +43,7 @@ REGISTER_CMD(spawn_pickup, "spawn_pickup <model> [x y z]", {
   if (ref.kind == ilist_kind::nil)
     return std::string("Failed");
   auto& e = GameCtxAPI::ctx.entities[ref];
+  DECLARE_TRAIT(PICKUP, "marks a pickup item; nothing collects it since entity collision was removed");
   if (e)
     ADD_TRAIT(e, PICKUP);
   return "Spawned pickup " + name;
