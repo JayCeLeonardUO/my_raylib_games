@@ -729,7 +729,16 @@ inline thing_ref spawn_point_light(Vector3 pos) {
   return light;
 }
 
+// Game logic is not engine code, so the web build leaves it out: there the three entry points
+// the engine calls are empty. The game's traits still exist (they are generated from the source
+// files, not from what is compiled), they just have no rules behind them.
+#if defined(__EMSCRIPTEN__)
+inline void game_reset() {}
+inline void game_update() {}
+inline void game_control_panel() {}
+#else
 #include "game.c" // game_update(), unity-build style: part of this translation unit
+#endif
 
 // ============================================================================
 // Levels
