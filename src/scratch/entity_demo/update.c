@@ -595,7 +595,7 @@ inline void update() {
     if (!HAS_TRAIT(e, BLOOM) || !e.render.visible || !e.model.valid())
       continue;
     if (HAS_TRAIT(e, IS_BILLBOARD))
-      draw_model_billboard(e.model.name, e.position, e.scale, e.bloom_color);
+      draw_model_billboard(e.model.name, e.position, e.scale, e.bloom_color, ctx.camera);
     else
       draw_model_colored(e.model.name, entity_transform(e), e.bloom_color);
   }
@@ -616,7 +616,7 @@ inline void update() {
   for (auto& e : ctx.entities) {
     DECLARE_TRAIT(IS_BILLBOARD, "visual: drawn as a camera-facing billboard in the UI_World layer");
     if (HAS_TRAIT(e, IS_BILLBOARD)) {
-      draw_model_billboard(e.model.name, e.position, e.scale, WHITE);
+      draw_model_billboard(e.model.name, e.position, e.scale, WHITE, ctx.camera);
     }
   }
 

@@ -97,6 +97,10 @@ Task: convert queue unit ${id}.
    noticed that is not part of the move to the "Noticed, not queued" list instead of fixing it.
 7. Do NOT commit. Leave the changes in the working tree.
 
+Helpers: check every function the moved code calls. If one reads the global ctx (rule 4), give
+it the value as an explicit parameter, update all its callers, and list the field in the concept.
+That is allowed in the same change; do not leave it as a "known deviation".
+
 If the entry cannot be done without breaking a doctrine rule (the queue entry may say what to
 watch for), stop, undo your partial edits with git (only files under src/ and tools/), and
 return status "blocked" with the reason. Do not bend a rule to get it through.
@@ -135,6 +139,8 @@ told how it was made. Do not edit any file.
    - rule 5: does the concept list EVERY ctx field the function reads, with exact types, and
      nothing it does not read? Does each line have its comment?
    - rule 6: does a caller still gate the piece or fetch something for it?
+   - rule 4: follow every helper the moved code calls into main.cpp. Does any read the global
+     ctx? Then it must take that value as a parameter and the concept must list the field.
    - rule 4: names follow <name>_<verb> / system_<verb>_<what>; nothing uses the global ctx.
    - rule 7: did DECLARE_TRAIT tags move with their code?
    - rule 9: does the header say what the file is, what it reads and writes, how it is called?

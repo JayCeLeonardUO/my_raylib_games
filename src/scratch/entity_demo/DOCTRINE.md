@@ -56,6 +56,11 @@ rule to make a piece fit; leave the piece where it is and say so.
   prefix comes first so all of them sort and grep together.
 - Nothing reaches for the global `ctx` from inside `non_entitys/` or `trait_systems/`. The caller
   (`update()`, `draw_imgui()`, `main()`, a Lua binding) passes it in.
+- That includes the helpers a piece calls. A helper in `main.cpp` that reads the global `ctx`
+  (as `draw_model_billboard` read `ctx.camera`) is a hidden dependency: the concept would not
+  show it. Give the helper the thing as an explicit parameter, pass it from every caller, and
+  list the field in the concept. This signature change is the one edit allowed alongside a move
+  (rule 8); the helper's body otherwise stays as it is.
 
 ## 5. Concepts state the dependencies
 
@@ -96,6 +101,7 @@ decides the order, the pieces draw into whatever layer is current.
 
 - A function body moves unchanged. No behaviour change rides along with a reorganisation; if
   something looks wrong, note it in the queue file instead.
+- The one exception is rule 4's: a helper that reached for the global `ctx` gains a parameter.
 - When a whole file moves, use `git mv`.
 - Update every comment that names the old location.
 

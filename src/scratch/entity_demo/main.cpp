@@ -436,7 +436,7 @@ inline void draw_model_colored(const char* name, Matrix transform, Color color) 
  * @param color Color override for all mesh materials.
  */
 
-inline void draw_model_billboard(const char* name, Vector3 position, float size, Color tint) {
+inline void draw_model_billboard(const char* name, Vector3 position, float size, Color tint, const Camera3D& camera) {
   Model* model = ModelAPI::get(name);
   if (!model)
     return;
@@ -448,11 +448,11 @@ inline void draw_model_billboard(const char* name, Vector3 position, float size,
   Vector2 origin = {size * 0.5f, size * 0.5f}; // center pivot
 
   // camera's right cross forward = true up relative to view
-  Vector3 forward = Vector3Normalize(Vector3Subtract(ctx.camera.target, ctx.camera.position));
-  Vector3 right = Vector3Normalize(Vector3CrossProduct(forward, ctx.camera.up));
+  Vector3 forward = Vector3Normalize(Vector3Subtract(camera.target, camera.position));
+  Vector3 right = Vector3Normalize(Vector3CrossProduct(forward, camera.up));
   Vector3 cam_up = Vector3CrossProduct(right, forward);
 
-  DrawBillboardPro(ctx.camera, tex, source, position, cam_up, sz, origin, 0.0f, tint);
+  DrawBillboardPro(camera, tex, source, position, cam_up, sz, origin, 0.0f, tint);
 }
 
 /**
