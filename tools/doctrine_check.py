@@ -16,6 +16,7 @@ What `check` does, in order:
        - an allowlist entry that no longer exists is an error too, so the lists only shrink
        - a function taking the game context has a concept on that parameter
        - trait_systems/ defines only system_<verb>_<what>(<What>Ctx auto& ctx)
+       - a file in trait_systems/ selects entities with HAS_TRAIT (otherwise it is core, not a system)
        - nothing under non_entitys/ or trait_systems/ uses the global ctx
        - each member file is included exactly once, from its aggregate file only
        - each member file starts with a header comment
@@ -177,6 +178,13 @@ def lint_members():
                         err(f"`{name}` must take exactly one parameter, the game context "
                             f"(doctrine rule 4)", path, i)
             depth += line.count("{") - line.count("}")
+
+        # a trait system is selected by a trait (rule 1): no HAS_TRAIT, not a trait system
+        if folder == "trait_systems":
+            code = "\n".join(strip_comments_and_strings(l) for l in lines)
+            if not re.search(r"\bHAS_TRAIT\s*\(", code):
+                err("selects no trait (no HAS_TRAIT): this is not a trait system. Core entity "
+                    "mechanics stay in update() (doctrine rule 1)", path, 1)
 
         # a file whose functions use `ctx` without receiving it is using the global
         uses_ctx = re.search(r"\bctx\s*\.", "\n".join(strip_comments_and_strings(l) for l in lines))

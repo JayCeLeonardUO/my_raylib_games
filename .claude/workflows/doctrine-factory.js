@@ -16,7 +16,7 @@ export const meta = {
 
 const ROOT = '/home/jpleona/CLionProjects/my_raylib_games'
 const GAME = 'src/scratch/entity_demo'
-const ALL_UNITS = ['N1', 'N2', 'N5', 'S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'S7', 'N4', 'N3', 'S10', 'S11', 'S8', 'S9', 'N6']
+const ALL_UNITS = ['N2', 'N5', 'N4', 'N3', 'S10', 'S11', 'S8', 'N6']
 const units = Array.isArray(args) && args.length ? args : ALL_UNITS
 
 const COMMON = `
@@ -81,7 +81,12 @@ Task: convert queue unit ${id}.
 1. Read ${GAME}/DOCTRINE.md in full, then the entry "${id}" in ${GAME}/DOCTRINE_QUEUE.md.
 2. Read the two reference files: ${GAME}/non_entitys/sun_glints.c (a non-entity) and
    ${GAME}/trait_systems/base_models.c (a trait system), and how update.c and main.cpp call them.
-3. Follow "Converting one unit" at the end of DOCTRINE.md. Function bodies move UNCHANGED: this is
+3. CLASSIFY FIRST, before editing anything. Apply the rule 1 tests to the code the entry points
+   at: is it core, a trait system, or a non-entity? A trait system must select its entities with
+   HAS_TRAIT; code that acts on every entity is core and stays in update(). If the code does not
+   fit the level the queue entry gives it, do not edit anything: return status "blocked" and say
+   which level it really is and why. Never stretch a rule to make a piece fit.
+   Then follow "Converting one unit" at the end of DOCTRINE.md. Function bodies move UNCHANGED: this is
    a reorganisation, not a rewrite. Update every caller (update.c, draw_imgui() and main() in
    main.cpp, lua_bindings.inc) and every comment that names the old location.
 4. Remove from tools/doctrine_allow.json every global or static this unit eliminates.
@@ -118,7 +123,11 @@ told how it was made. Do not edit any file.
 1. Read ${GAME}/DOCTRINE.md and the entry "${id}" in ${GAME}/DOCTRINE_QUEUE.md.
 2. Read the change:  git -C ${ROOT} status --short  and  git -C ${ROOT} diff  (new files are
    untracked: read them directly).
-3. Report every place the change breaks a DOCTRINE.md rule. The mechanical ones are already
+3. First check the classification (rule 1): is the moved code really the level it was filed
+   under? A file in trait_systems/ must select its entities by a trait; if it acts on every
+   entity it is core and should not have been moved at all. That is a rule 1 finding and it
+   outweighs everything else.
+   Then report every other place the change breaks a DOCTRINE.md rule. The mechanical ones are already
    checked by a script, so concentrate on what a script cannot see:
    - rule 8: does a moved body differ from the original in anything but the names the move
      requires (ctx.x instead of a global, the new parameter)? Compare old and new line by line.

@@ -4,18 +4,30 @@ How code in `src/scratch/entity_demo/` is organised. Each rule names the code th
 the example can be read next to the rule. `tools/doctrine_check.py` enforces what can be checked
 mechanically; `DOCTRINE_QUEUE.md` lists what has not been converted yet.
 
-## 1. Two kinds of thing
+## 1. Three levels
 
+- **Core** is how entities exist at all: the lifetime sweep, the position update, collision,
+  picking, dragging, walking a group. It acts on every entity, or on the one under the mouse, and
+  no trait selects what it acts on. It is nearer the thing-ref library than any feature. **Core
+  stays in `update()`**; it is not moved anywhere.
+- A **trait system** is an add-on on top of the core: it acts on the entities a trait selects.
+  Examples: drawing `BLOOM` entities into the bloom layer, capturing shadows for `POINT_LIGHT` and
+  `CASTS_SHADOW` entities, `system_draw_base_models(ctx)`.
 - A **non-entity** is something there is exactly one of. It is a data struct on the game context
   (`State`, the global `ctx`) that other code reacts to. Examples: `ctx.v_fog`, `ctx.three_point`,
   `ctx.sun`, `ctx.sun_glints`.
-- A **trait system** is a loop over the entities that acts on them according to their traits.
-  Example: `system_draw_base_models(ctx)`.
 
-The test: code that loops over entities picked by a trait is a system. Something that exists once
-and runs once per frame regardless of entities is a non-entity. Three-point lighting is a
-non-entity even though entities are drawn with it: it is data, and the ground, the particles and
-the entity draw all react to it.
+The tests, applied literally:
+
+- Trait system: the code decides which entities to act on with `HAS_TRAIT`. If no trait picks
+  the entities, it is not a trait system, however much it looks like "a loop over entities".
+- Non-entity: it exists once and runs once per frame regardless of entities. Three-point lighting
+  is a non-entity even though entities are drawn with it: it is data, and the ground, the
+  particles and the entity draw all react to it.
+- Anything else in `update()` is core, or input handling, and stays.
+
+**When code does not fit a level, the classification is wrong, not the rule.** Do not widen a
+rule to make a piece fit; leave the piece where it is and say so.
 
 ## 2. Where they live
 
@@ -102,7 +114,9 @@ and `trait_systems/base_models.c`.
 
 ## Converting one unit
 
-1. Read the queue entry and the code it points at. Decide: non-entity or trait system (rule 1).
+1. Read the queue entry and the code it points at. Classify it with the rule 1 tests **before
+   editing anything**. If it is core, or does not fit the level the queue gave it, stop: change
+   nothing, mark the entry `[!]` and write the reason under it.
 2. List every field of `ctx`, loose global and `static` the code reads or writes. Those become
    the concept. Anything not on `ctx` yet moves onto it first (rule 3).
 3. Create the file with its header, the data struct if it is a non-entity, the concept and the
