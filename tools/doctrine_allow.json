@@ -1,0 +1,28 @@
+{
+  "_comment": "Globals and static locals that predate the doctrine (src/scratch/entity_demo/DOCTRINE.md rule 3). tools/doctrine_check.py fails on anything not listed here, and on any entry here that no longer exists, so these lists only shrink. Remove an entry in the same commit that moves the state onto State.",
+  "main_globals": [
+    "ground",
+    "ground_normal_map",
+    "cloud",
+    "grass",
+    "show_lua_history"
+  ],
+  "static_locals": [
+    "main.cpp: std::vector<std::string> levels",
+    "main.cpp: std::string picked",
+    "update.c: unsigned int shadowFbo",
+    "update.c: Material distMaterial",
+    "update.c: Material litDebugMaterial",
+    "update.c: int locDbgLightPos",
+    "update.c: Shader previewShader",
+    "update.c: Shader deferredShader",
+    "update.c: Shader shadeShader",
+    "update.c: DeferredLocs locDef",
+    "update.c: RenderTexture2D gbuffer",
+    "update.c: Shader gbufferShader",
+    "update.c: int locGbufUseNM",
+    "update.c: Texture2D white1x1",
+    "update.c: int locLightPos",
+    "update.c: bool shadow_tried"
+  ]
+}
