@@ -9,3 +9,5 @@
 // compiled on its own.
 
 #include "trait_systems/base_models.c" // system_draw_base_models(ctx)
+#include "trait_systems/billboards.c" // system_draw_billboards(ctx)
+#include "trait_systems/bloom_sources.c" // system_draw_bloom_sources(ctx)

@@ -66,7 +66,7 @@ Each entry names the trait that selects its entities. If it cannot, it is not a 
 - Now: `update.c` "point-light shadow capture": collects the lights and casters and renders each caster into each light's cube. Uses the shadow FBO statics.
 - Target: `trait_systems/point_shadows.c`, `system_capture_point_shadows(ctx)`. The statics it needs move into `ctx.point_lights` first.
 
-### [ ] S10 bloom sources and billboards
+### [x] S10 bloom sources and billboards
 - First attempt blocked: `draw_model_billboard()` read the global `ctx.camera`, so the concepts could not state the camera. Fixed since: the helper takes `const Camera3D& camera` and both callers pass `ctx.camera`; list `camera` in both concepts.
 - Selected by: `BLOOM`; `IS_BILLBOARD`.
 - Now: `update.c` "bloom sources" loop (Bloom layer) and the `IS_BILLBOARD` loop (UI_World layer). The Highlight and Focus layers draw one entity each (hovered, selected); they are not trait loops and stay in `update()`.
@@ -107,3 +107,7 @@ Things seen while converting that are not a doctrine move. Add to this list inst
 - `camera_controller_update` does its own console gating (rule 6) by calling `GameConsoleAPI::visible()`, the way it already calls `ImGui::GetIO()` and `IsKeyDown`. The console's visibility is a static inside `src/mylibs/game_console_api.hpp`, not a field of `ctx`, so the `CameraControllerCtx` concept does not show that dependency; only the file header does.
 - `camera_controller_update` divides by `radius` in the orbit (`asinf(offset.y / radius)`) with no guard for the camera sitting on its target.
 - `ctx.camera_controller` has no panel and `reset_level()` does not reset it. Its four values were constants before N4, so nothing can change them yet.
+- `system_draw_billboards` (S10) does not check `e.render.visible` or `e.model.valid()`, unlike `system_draw_bloom_sources`: a hidden `IS_BILLBOARD` entity is still drawn in the UI_World layer. Moved as it was.
+- A `BLOOM` + `IS_BILLBOARD` entity is drawn three times: its mesh by `system_draw_base_models`, a billboard in the Bloom layer, and a billboard in UI_World.
+- The doc comment above `draw_model_billboard` (`main.cpp`) still lists `transform` and `color`; the parameters are `position`, `size`, `tint`, `camera`.
+- `tools/doctrine_check.py` reads a word followed by `(` at the start of a doc-comment continuation line in `trait_systems/` as a function definition and fails the rule 4 naming lint (`layer_start(...)` and `update()` both tripped it). The S10 headers are worded around it.

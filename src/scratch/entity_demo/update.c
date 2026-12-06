@@ -591,14 +591,7 @@ inline void update() {
   // bloom sources: whatever lands in this layer glows (it is not composited as color; the BLOOM
   // entities above and the Highlight copy are what stay on screen)
   RenderAPI::layer_start(RenderLayer::Bloom, ctx.camera);
-  for (auto& e : ctx.entities) {
-    if (!HAS_TRAIT(e, BLOOM) || !e.render.visible || !e.model.valid())
-      continue;
-    if (HAS_TRAIT(e, IS_BILLBOARD))
-      draw_model_billboard(e.model.name, e.position, e.scale, e.bloom_color, ctx.camera);
-    else
-      draw_model_colored(e.model.name, entity_transform(e), e.bloom_color);
-  }
+  system_draw_bloom_sources(ctx); // trait_systems/bloom_sources.c
   if (auto& h =
           ctx.entities[get_hovered()]) { // demo: the hovered item glows in the highlight color
     if (h.render.visible && h.model.valid())
@@ -613,12 +606,7 @@ inline void update() {
   }
 
   RenderAPI::layer_start(RenderLayer::UI_World, ctx.camera);
-  for (auto& e : ctx.entities) {
-    DECLARE_TRAIT(IS_BILLBOARD, "visual: drawn as a camera-facing billboard in the UI_World layer");
-    if (HAS_TRAIT(e, IS_BILLBOARD)) {
-      draw_model_billboard(e.model.name, e.position, e.scale, WHITE, ctx.camera);
-    }
-  }
+  system_draw_billboards(ctx); // trait_systems/billboards.c
 
   bool want_fog = vfog_wanted(ctx.v_fog, ctx);
   RenderAPI::want_depth_min = ctx.point_lights.gbuffer_drawn || want_fog;
