@@ -56,7 +56,7 @@ The id is what the factory is given: `python3`-free, just the workflow argument,
 
 ## Trait systems (in `update()` order)
 
-### [ ] S1 sweep expired entities
+### [x] S1 sweep expired entities
 - Now: `update.c` "sweep expired entities" block.
 - Target: `trait_systems/sweep_expired.c`, `system_sweep_expired(ctx)`.
 
@@ -110,3 +110,5 @@ Things seen while converting that are not a doctrine move. Add to this list inst
 - `group_names` (`main.cpp`) is a loose name table; constant in practice.
 - The old `ground` global carried `// TODO: should be put on entity_things` (make the ground an entity). The global is gone with N1, so the note is kept here; `ground_init` still carries its `TODO: move things like this into procedural_assets.c`.
 - `GROUND_SIZE`, `GROUND_THICKNESS`, `GROUND_TOP_Y` are still loose constants and the slab transform `MatrixTranslate(0, GROUND_TOP_Y - GROUND_THICKNESS * 0.5f, 0)` is written out three times (`ground_draw`, the G-buffer pass, the point-light debug overlay).
+- `system_sweep_expired` (S1) picks no trait: it ages and removes every entity by `life_time`. By the rule 1 test it is a loop over all entities rather than one "picked by a trait"; it was queued as a trait system and moved as one.
+- `system_sweep_expired` uses `std::vector<thing_ref> expired`, a heap allocation every frame, to defer removal until after the loop.
