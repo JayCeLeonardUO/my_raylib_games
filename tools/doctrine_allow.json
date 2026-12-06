@@ -4,19 +4,12 @@
   "static_locals": [
     "main.cpp: std::vector<std::string> levels",
     "main.cpp: std::string picked",
-    "update.c: unsigned int shadowFbo",
-    "update.c: Material distMaterial",
-    "update.c: Material litDebugMaterial",
-    "update.c: int locDbgLightPos",
-    "update.c: Shader previewShader",
     "update.c: Shader deferredShader",
     "update.c: Shader shadeShader",
     "update.c: DeferredLocs locDef",
     "update.c: RenderTexture2D gbuffer",
     "update.c: Shader gbufferShader",
     "update.c: int locGbufUseNM",
-    "update.c: Texture2D white1x1",
-    "update.c: int locLightPos",
     "update.c: bool shadow_tried"
   ]
 }

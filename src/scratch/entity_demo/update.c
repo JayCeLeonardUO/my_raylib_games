@@ -265,44 +265,11 @@ inline void update() {
   //  render
   //
 
-  //
-  // point-light shadow capture: every CASTS_SHADOW entity is drawn six more times from the first
-  // POINT_LIGHT entity's position, into the faces of one cube map. Each texel stores
-  // distance-to-light / ctx.point_lights.shadow_far (1.0 = nothing there). Nothing samples the cube for shading
-  // yet; the preview sheet below is only there to show that it was filled.
-  //
+  system_collect_point_shadows(ctx); // trait_systems/point_shadows.c
 
-  DECLARE_TRAIT(
-      POINT_LIGHT,
-      "visual: a point light at this entity's position; shadow casters are redrawn from it");
-  DECLARE_TRAIT(CASTS_SHADOW,
-                "visual: draw flag: drawn again into the shadow pass, so it casts a shadow");
-  std::vector<thing_ref> point_lights;
-  std::vector<thing_ref> shadow_casters;
-  for (auto& e : ctx.entities) {
-    if (HAS_TRAIT(e, POINT_LIGHT)) {
-      point_lights.push_back(e.this_ref());
-      e.bloom_color = ctx.point_lights.color;     // its marker sphere shows the light's color
-      e.render.visible = ctx.point_lights.marker; // hidden = not drawn and not pickable; still lights
-      e.flags.is_draggable = ctx.point_lights.marker;
-      e.flags.is_highlightable = ctx.point_lights.marker;
-    }
-    if (HAS_TRAIT(e, CASTS_SHADOW) && !HAS_TRAIT(e, IS_BILLBOARD) && e.render.visible &&
-        e.model.valid())
-      shadow_casters.push_back(e.this_ref());
-  }
-
-  static const float SHADOW_NEAR = 0.1f;
-  static unsigned int shadowFbo = 0, shadowDepth = 0;
-  auto make_shadow_cube = []() { // raylib refuses an *empty* float cube map, so hand it zeros
-    std::vector<float> zeros((size_t)6 * SHADOW_SIZE * SHADOW_SIZE, 0.0f);
-    return rlLoadTextureCubemap(zeros.data(), SHADOW_SIZE, PIXELFORMAT_UNCOMPRESSED_R32, 1);
-  };
-  static Material distMaterial = {0};
-  static Material litDebugMaterial = {0}; // debug overlay: red where the point light reaches
-  static int locDbgLightPos = -1, locDbgFar = -1, locDbgBias = -1, locDbgRadius = -1,
-             locDbgTint = -1;
-  static Shader previewShader = {0};
+  // point lights, first use: the shadow cube, FBO, distance material and preview sheet that
+  // system_capture_point_shadows() fills (they live on ctx.point_lights), and the shaders and
+  // G-buffer of the deferred passes further down.
   // deferred passes: locations shared by the shading shader and the debug tint shader (-1 = unused)
   struct DeferredLocs {
     int cube, camPos, camForward, camRight, camUp, tanHalfFov, zNear, zFar, lightPos, farPlane,
@@ -317,39 +284,37 @@ inline void update() {
   static RenderTexture2D gbuffer = {0};
   static Shader gbufferShader = {0};
   static int locGbufUseNM = -1;
-  static Texture2D white1x1 = {0};
-  static int locLightPos = -1, locFar = -1, locCube = -1, locScale = -1;
   static bool shadow_tried = false;
   if (!shadow_tried) { // first use: cube map, FBO, distance material, preview sheet
     shadow_tried = true;
     unsigned int shadowCube = ctx.point_lights.cubes[0] = make_shadow_cube();
-    shadowFbo = rlLoadFramebuffer();
-    shadowDepth = rlLoadTextureDepth(SHADOW_SIZE, SHADOW_SIZE, true); // renderbuffer: z-test only
-    rlEnableFramebuffer(shadowFbo);
-    rlFramebufferAttach(shadowFbo, shadowCube, RL_ATTACHMENT_COLOR_CHANNEL0,
+    ctx.point_lights.shadowFbo = rlLoadFramebuffer();
+    ctx.point_lights.shadowDepth = rlLoadTextureDepth(SHADOW_SIZE, SHADOW_SIZE, true); // renderbuffer: z-test only
+    rlEnableFramebuffer(ctx.point_lights.shadowFbo);
+    rlFramebufferAttach(ctx.point_lights.shadowFbo, shadowCube, RL_ATTACHMENT_COLOR_CHANNEL0,
                         RL_ATTACHMENT_CUBEMAP_POSITIVE_X, 0);
-    rlFramebufferAttach(shadowFbo, shadowDepth, RL_ATTACHMENT_DEPTH, RL_ATTACHMENT_RENDERBUFFER, 0);
-    bool fbo_ok = shadowCube != 0 && rlFramebufferComplete(shadowFbo);
+    rlFramebufferAttach(ctx.point_lights.shadowFbo, ctx.point_lights.shadowDepth, RL_ATTACHMENT_DEPTH, RL_ATTACHMENT_RENDERBUFFER, 0);
+    bool fbo_ok = shadowCube != 0 && rlFramebufferComplete(ctx.point_lights.shadowFbo);
     rlDisableFramebuffer();
 
     Shader dist = ShaderPortable::load_memory(SHADOW_DIST_VS, SHADOW_DIST_FS);
-    distMaterial = LoadMaterialDefault();
-    distMaterial.shader = dist;
-    locLightPos = GetShaderLocation(dist, "lightPos");
-    locFar = GetShaderLocation(dist, "farPlane");
+    ctx.point_lights.distMaterial = LoadMaterialDefault();
+    ctx.point_lights.distMaterial.shader = dist;
+    ctx.point_lights.locLightPos = GetShaderLocation(dist, "lightPos");
+    ctx.point_lights.locFar = GetShaderLocation(dist, "farPlane");
 
     // debug overlay: redrawn over the normal draw; keeps only the fragments the light reaches
     // (in range, facing the light, and not behind a shadow caster in the cube) and paints them red
     Shader lit_dbg = ShaderPortable::load_memory(POINT_LIGHT_DEBUG_VS, POINT_LIGHT_DEBUG_FS);
-    litDebugMaterial = LoadMaterialDefault();
-    litDebugMaterial.shader = lit_dbg;
+    ctx.point_lights.litDebugMaterial = LoadMaterialDefault();
+    ctx.point_lights.litDebugMaterial.shader = lit_dbg;
     // DrawMesh binds maps[MATERIAL_MAP_CUBEMAP] as a cube map and points this sampler at it
     lit_dbg.locs[SHADER_LOC_MAP_CUBEMAP] = GetShaderLocation(lit_dbg, "shadowCube");
-    locDbgLightPos = GetShaderLocation(lit_dbg, "lightPos");
-    locDbgFar = GetShaderLocation(lit_dbg, "farPlane");
-    locDbgBias = GetShaderLocation(lit_dbg, "bias");
-    locDbgRadius = GetShaderLocation(lit_dbg, "radius");
-    locDbgTint = GetShaderLocation(lit_dbg, "tint");
+    ctx.point_lights.locDbgLightPos = GetShaderLocation(lit_dbg, "lightPos");
+    ctx.point_lights.locDbgFar = GetShaderLocation(lit_dbg, "farPlane");
+    ctx.point_lights.locDbgBias = GetShaderLocation(lit_dbg, "bias");
+    ctx.point_lights.locDbgRadius = GetShaderLocation(lit_dbg, "radius");
+    ctx.point_lights.locDbgTint = GetShaderLocation(lit_dbg, "tint");
 
     auto deferred_locs = [](const Shader& sh) {
       auto L = [&](const char* n) { return GetShaderLocation(sh, n); };
@@ -381,16 +346,16 @@ inline void update() {
     locGbufUseNM = GetShaderLocation(gbufferShader, "useNormalMap");
 
     // preview: the whole 3x2 sheet is read through one samplerCube
-    previewShader = ShaderPortable::load_memory(nullptr, SHADOW_PREVIEW_FS);
-    locCube = GetShaderLocation(previewShader, "shadowCube");
-    locScale = GetShaderLocation(previewShader, "scale");
+    ctx.point_lights.previewShader = ShaderPortable::load_memory(nullptr, SHADOW_PREVIEW_FS);
+    ctx.point_lights.locCube = GetShaderLocation(ctx.point_lights.previewShader, "shadowCube");
+    ctx.point_lights.locScale = GetShaderLocation(ctx.point_lights.previewShader, "scale");
     Image white = GenImageColor(1, 1, WHITE);
-    white1x1 = LoadTextureFromImage(white); // only there to give the preview quad 0..1 UVs
+    ctx.point_lights.white1x1 = LoadTextureFromImage(white); // only there to give the preview quad 0..1 UVs
     UnloadImage(white);
     ctx.point_lights.shadow_preview = LoadRenderTexture(SHADOW_PREVIEW_TILE * 3, SHADOW_PREVIEW_TILE * 2);
 
     ctx.point_lights.shadow_ok =
-        fbo_ok && dist.id != rlGetShaderIdDefault() && previewShader.id != rlGetShaderIdDefault() &&
+        fbo_ok && dist.id != rlGetShaderIdDefault() && ctx.point_lights.previewShader.id != rlGetShaderIdDefault() &&
         lit_dbg.id != rlGetShaderIdDefault() && deferredShader.id != rlGetShaderIdDefault() &&
         shadeShader.id != rlGetShaderIdDefault() && gbufferShader.id != rlGetShaderIdDefault() &&
         gbuffer_ok && fog_ok;
@@ -398,56 +363,11 @@ inline void update() {
       TraceLog(LOG_WARNING, "SHADOW: point-light shadow cube unavailable (fbo %d)", (int)fbo_ok);
   }
 
-  ctx.point_lights.shadow_drawn = false;
-  ctx.point_lights.count = 0;
-  if (ctx.point_lights.shadow_ok && !point_lights.empty()) {
-    // standard cube-map face directions / ups, so a lookup is texture(cube, fragWorld - lightPos)
-    static const Vector3 dirs[6] = {{1, 0, 0},  {-1, 0, 0}, {0, 1, 0},
-                                    {0, -1, 0}, {0, 0, 1},  {0, 0, -1}};
-    static const Vector3 ups[6] = {{0, -1, 0}, {0, -1, 0}, {0, 0, 1},
-                                   {0, 0, -1}, {0, -1, 0}, {0, -1, 0}};
+  system_capture_point_shadows(ctx); // trait_systems/point_shadows.c
 
-    SetShaderValue(distMaterial.shader, locFar, &ctx.point_lights.shadow_far, SHADER_UNIFORM_FLOAT);
-    rlDrawRenderBatchActive();
-    rlViewport(0, 0, SHADOW_SIZE, SHADOW_SIZE);
-    rlEnableDepthTest();
-    rlDisableColorBlend();
-    rlClearColor(255, 255, 255, 255); // 1.0 = nothing there
-    rlSetMatrixProjection(MatrixPerspective(90.0 * DEG2RAD, 1.0, SHADOW_NEAR, ctx.point_lights.shadow_far));
-
-    // the first MAX_POINT_LIGHTS lights each fill their own cube
-    int light_n =
-        (int)point_lights.size() < MAX_POINT_LIGHTS ? (int)point_lights.size() : MAX_POINT_LIGHTS;
-    for (int li = 0; li < light_n; li++) {
-      thing_ref light_ref = point_lights[li];
-      Vector3 lp = ctx.entities[light_ref].position;
-      ctx.point_lights.positions[li] = lp;
-      if (ctx.point_lights.cubes[li] == 0)
-        ctx.point_lights.cubes[li] = make_shadow_cube();
-      SetShaderValue(distMaterial.shader, locLightPos, &lp, SHADER_UNIFORM_VEC3);
-      for (int i = 0; i < 6; i++) {
-        rlFramebufferAttach(shadowFbo, ctx.point_lights.cubes[li], RL_ATTACHMENT_COLOR_CHANNEL0,
-                            RL_ATTACHMENT_CUBEMAP_POSITIVE_X + i, 0);
-        rlEnableFramebuffer(shadowFbo); // rlFramebufferAttach leaves framebuffer 0 bound
-        rlClearScreenBuffers();
-        rlSetMatrixModelview(MatrixLookAt(lp, Vector3Add(lp, dirs[i]), ups[i]));
-        for (thing_ref ref : shadow_casters) {
-          if (ref == light_ref)
-            continue; // the light sits at the eye
-          auto& e = ctx.entities[ref];
-          Matrix t = entity_transform(e);
-          for (int m = 0; m < e.model.model.meshCount; m++)
-            DrawMesh(e.model.model.meshes[m], distMaterial, t);
-        }
-      }
-    }
-
-    rlEnableColorBlend();
-    rlDisableDepthTest();
-    rlDisableFramebuffer();
-    rlClearColor(0, 0, 0, 0);
-    ctx.point_lights.shadow_drawn = true;
-    ctx.point_lights.count = light_n;
+  // after a capture: the focused light's cube goes to the debug material and the preview sheet
+  if (ctx.point_lights.shadow_drawn) {
+    int light_n = ctx.point_lights.count;
     if (ctx.point_lights.focus >= light_n)
       ctx.point_lights.focus = light_n - 1;
     if (ctx.point_lights.focus < 0)
@@ -455,29 +375,29 @@ inline void update() {
     unsigned int shadowCube =
         ctx.point_lights.cubes[ctx.point_lights.focus]; // the preview and the debug tint show this one
 
-    litDebugMaterial.maps[MATERIAL_MAP_CUBEMAP].texture.id = shadowCube;
-    SetShaderValue(litDebugMaterial.shader, locDbgLightPos,
+    ctx.point_lights.litDebugMaterial.maps[MATERIAL_MAP_CUBEMAP].texture.id = shadowCube;
+    SetShaderValue(ctx.point_lights.litDebugMaterial.shader, ctx.point_lights.locDbgLightPos,
                    &ctx.point_lights.positions[ctx.point_lights.focus], SHADER_UNIFORM_VEC3);
-    SetShaderValue(litDebugMaterial.shader, locDbgFar, &ctx.point_lights.shadow_far, SHADER_UNIFORM_FLOAT);
-    SetShaderValue(litDebugMaterial.shader, locDbgBias, &ctx.point_lights.debug_bias,
+    SetShaderValue(ctx.point_lights.litDebugMaterial.shader, ctx.point_lights.locDbgFar, &ctx.point_lights.shadow_far, SHADER_UNIFORM_FLOAT);
+    SetShaderValue(ctx.point_lights.litDebugMaterial.shader, ctx.point_lights.locDbgBias, &ctx.point_lights.debug_bias,
                    SHADER_UNIFORM_FLOAT);
-    SetShaderValue(litDebugMaterial.shader, locDbgRadius, &ctx.point_lights.radius,
+    SetShaderValue(ctx.point_lights.litDebugMaterial.shader, ctx.point_lights.locDbgRadius, &ctx.point_lights.radius,
                    SHADER_UNIFORM_FLOAT);
-    SetShaderValue(litDebugMaterial.shader, locDbgTint, &ctx.point_lights.tint, SHADER_UNIFORM_FLOAT);
+    SetShaderValue(ctx.point_lights.litDebugMaterial.shader, ctx.point_lights.locDbgTint, &ctx.point_lights.tint, SHADER_UNIFORM_FLOAT);
 
     // preview sheet for the ImGui panel
     float scale = ctx.point_lights.shadow_far / ctx.point_lights.shadow_preview_range;
     int unit = 1;
     BeginTextureMode(ctx.point_lights.shadow_preview);
     ClearBackground(BLACK);
-    BeginShaderMode(previewShader);
-    SetShaderValue(previewShader, locScale, &scale, SHADER_UNIFORM_FLOAT);
-    SetShaderValue(previewShader, locCube, &unit, SHADER_UNIFORM_INT);
+    BeginShaderMode(ctx.point_lights.previewShader);
+    SetShaderValue(ctx.point_lights.previewShader, ctx.point_lights.locScale, &scale, SHADER_UNIFORM_FLOAT);
+    SetShaderValue(ctx.point_lights.previewShader, ctx.point_lights.locCube, &unit, SHADER_UNIFORM_INT);
     rlActiveTextureSlot(1);
     rlEnableTextureCubemap(shadowCube); // SetShaderValueTexture only binds 2D textures
     rlActiveTextureSlot(0);
     DrawTexturePro(
-        white1x1, {0, 0, 1, 1},
+        ctx.point_lights.white1x1, {0, 0, 1, 1},
         {0, 0, (float)ctx.point_lights.shadow_preview.texture.width, (float)ctx.point_lights.shadow_preview.texture.height}, {0, 0},
         0.0f, WHITE);
     EndShaderMode(); // flushes the quad while the cube is still bound to unit 1
@@ -547,7 +467,7 @@ inline void update() {
                               RL_FUNC_ADD);
     BeginBlendMode(BLEND_CUSTOM_SEPARATE);
     for (int m = 0; m < ctx.ground.model.meshCount; m++)
-      DrawMesh(ctx.ground.model.meshes[m], litDebugMaterial,
+      DrawMesh(ctx.ground.model.meshes[m], ctx.point_lights.litDebugMaterial,
                MatrixTranslate(0, GROUND_TOP_Y - GROUND_THICKNESS * 0.5f, 0));
     EndBlendMode();
   }
@@ -583,7 +503,7 @@ inline void update() {
         continue;
       Matrix t = entity_transform(e);
       for (int m = 0; m < e.model.model.meshCount; m++)
-        DrawMesh(e.model.model.meshes[m], litDebugMaterial, t);
+        DrawMesh(e.model.model.meshes[m], ctx.point_lights.litDebugMaterial, t);
     }
     EndBlendMode();
   }

@@ -23,7 +23,7 @@ exit
 #include "../../mylibs/render_api.hpp"
 #include "../../mylibs/splat_cloud.hpp"
 #include "../../mylibs/triangle_particles.hpp"
-#include "shaders.c" // GLSL strings for the point-light shadow capture
+#include "shaders.c" // GLSL strings for the point-light shadow capture and the deferred passes
 #include <array>
 #include <bit>
 #include <cmath>
@@ -222,8 +222,10 @@ inline constexpr const char* LEVEL_DIR = "assets/level_file"; // desktop_only/ i
 inline constexpr const char* DEFAULT_LEVEL = "donut.lua"; // on the web its cloud and grass come from assets/baked
 
 /// Point lights: settings, per-frame status, and the shadow cubes and G-buffer textures other
-/// passes read (the fog marches through the cubes). Lives in State as ctx.point_lights. The pass
-/// that fills it is in update() (update.c); the lights themselves are POINT_LIGHT entities.
+/// passes read (the fog marches through the cubes). Lives in State as ctx.point_lights. The cubes
+/// are filled by system_capture_point_shadows() (trait_systems/point_shadows.c); the first-use
+/// set-up, the cube preview sheet and the deferred passes are in update() (update.c); the lights
+/// themselves are POINT_LIGHT entities.
 struct PointLights {
   // ---- settings ----
   bool shading = true;          // deferred shading: the point lights are added onto the frame
@@ -253,6 +255,22 @@ struct PointLights {
   RenderTexture2D shadow_preview = {0};      // RGBA8 sheet of the six cube faces: +X -X +Y / -Y +Z -Z
   Texture2D gbuffer_normal_tex = {0};        // G-buffer targets, for the ImGui thumbnails
   Texture2D gbuffer_albedo_tex = {0};
+
+  // ---- GPU objects of the shadow capture, the debug tint and the cube preview (made on first
+  //      use in update(); system_capture_point_shadows() uses the FBO and distMaterial) ----
+  unsigned int shadowFbo = 0, shadowDepth = 0;
+  Material distMaterial = {0};
+  Material litDebugMaterial = {0}; // debug overlay: red where the point light reaches
+  int locDbgLightPos = -1, locDbgFar = -1, locDbgBias = -1, locDbgRadius = -1,
+      locDbgTint = -1;
+  Shader previewShader = {0};
+  Texture2D white1x1 = {0};
+  int locLightPos = -1, locFar = -1, locCube = -1, locScale = -1;
+
+  // ---- this frame's entities: filled by system_collect_point_shadows(), read by
+  //      system_capture_point_shadows() ----
+  std::vector<thing_ref> lights;         // every POINT_LIGHT entity
+  std::vector<thing_ref> shadow_casters; // every CASTS_SHADOW entity that is drawn into the cubes
 };
 
 struct State {
@@ -700,9 +718,17 @@ inline std::string debug_entity_groups(Entity& e) {
   return out.empty() ? "-" : out;
 }
 
-// point-light shadow capture: the state is ctx.point_lights (struct PointLights)
+// point-light shadow capture (trait_systems/point_shadows.c): the state is ctx.point_lights
+// (struct PointLights)
 inline constexpr int SHADOW_SIZE = 1024;        // cube face size in px
 inline constexpr int SHADOW_PREVIEW_TILE = 128; // preview sheet is 3x2 tiles
+
+/// One empty shadow cube for a point light. Used by the first-use set-up in update() and by
+/// system_capture_point_shadows().
+inline unsigned int make_shadow_cube() { // raylib refuses an *empty* float cube map, so hand it zeros
+  std::vector<float> zeros((size_t)6 * SHADOW_SIZE * SHADOW_SIZE, 0.0f);
+  return rlLoadTextureCubemap(zeros.data(), SHADOW_SIZE, PIXELFORMAT_UNCOMPRESSED_R32, 1);
+}
 
 
 /// A point light entity: small draggable marker sphere, POINT_LIGHT + BLOOM (drawn unlit in the

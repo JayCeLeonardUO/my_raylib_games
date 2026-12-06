@@ -1,4 +1,5 @@
-// GLSL sources for the point-light shadow capture in main.cpp (render section of update()).
+// GLSL sources for the point-light shadow capture (trait_systems/point_shadows.c) and the
+// point-light passes in the render section of update() (update.c).
 // Included by main.cpp; written as GLSL 330, ShaderPortable swaps the header for the web build.
 // Plain string literals so the file is valid as both C and C++.
 
