@@ -300,6 +300,10 @@ struct State {
   // ---- sun glints: sprites on the particles that mirror the sun at the camera ----
   sun_glints_data sun_glints;
 
+  // ---- splat systems (src/mylibs/splat_cloud.hpp); level state, set up by a level ----
+  SplatCloud::System cloud; // compute-shader SDF cloud drawn as instanced spheres
+  SplatCloud::System grass; // the same system with shape 2 (grass tufts)
+
   // ---- levels ----
   std::string current_level; // file name in LEVEL_DIR of the level that is loaded
   std::string pending_level; // set to request a level; frame() applies it (load_pending_level)
@@ -310,9 +314,6 @@ inline State ctx; // Im not using a namspace becuse namespaces broke my reflecti
 
 // TODO:: this should be in the state ctx so I dont have to chase down when reloading level.
 // should be an arena.
-
-inline SplatCloud::System cloud; // compute-shader SDF cloud drawn as instanced spheres; level state
-inline SplatCloud::System grass; // the same system with shape 2 (grass tufts); set up by a level
 
 #include "entity_groups.hpp"
 
@@ -747,8 +748,8 @@ inline void reset_level() {
   ctx.click_anim_speed = 1.0f;
   ctx.click_anim_scale = 1.0f;
   ctx.camera = default_camera();
-  grass.reset();
-  cloud.reset(); // a level turns the cloud on if it wants one
+  ctx.grass.reset();
+  ctx.cloud.reset(); // a level turns the cloud on if it wants one
 
   game_reset();
 
@@ -1164,12 +1165,12 @@ inline void draw_imgui() {
     }
 
     if (ImGui::CollapsingHeader("Splat Cloud")) {
-      cloud.draw_imgui();
+      ctx.cloud.draw_imgui();
     }
 
     if (ImGui::CollapsingHeader("Splat Grass")) {
       ImGui::PushID("splat_grass");
-      grass.draw_imgui();
+      ctx.grass.draw_imgui();
       ImGui::PopID();
     }
 
@@ -1421,8 +1422,8 @@ int main() {
   GameCtxAPI::clear_entities();
   AnimationRegistry::unload_all();
   sun_glints_unload(GameCtxAPI::ctx.sun_glints);
-  GameCtxAPI::cloud.unload();
-  GameCtxAPI::grass.unload();
+  GameCtxAPI::ctx.cloud.unload();
+  GameCtxAPI::ctx.grass.unload();
   GameCtxAPI::ctx.particles.unload();
   ground_unload(GameCtxAPI::ctx.ground);
   ThreePointLight::shutdown(GameCtxAPI::ctx.three_point);

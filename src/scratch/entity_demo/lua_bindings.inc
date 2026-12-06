@@ -725,9 +725,9 @@ static int splat_toggle(lua_State* L, SplatCloud::System& c) {
 }
 
 // cloud_box([x, y, z, [hx, hy, hz]]) -> x, y, z, hx, hy, hz. Centre and half extent of the cloud's box.
-static int l_cloud(lua_State* L) { return splat_toggle(L, GameCtxAPI::cloud); }
+static int l_cloud(lua_State* L) { return splat_toggle(L, GameCtxAPI::ctx.cloud); }
 // grass([on]) -> the same as cloud(), for the grass (a second splat system; see grass_param).
-static int l_grass(lua_State* L) { return splat_toggle(L, GameCtxAPI::grass); }
+static int l_grass(lua_State* L) { return splat_toggle(L, GameCtxAPI::ctx.grass); }
 
 static int splat_box(lua_State* L, SplatCloud::System& sys) {
   auto& p = sys.p;
@@ -747,8 +747,8 @@ static int splat_box(lua_State* L, SplatCloud::System& sys) {
 }
 
 // cloud_param([name], [value]) -> value. No arguments: list the names. Booleans are 0/1 or true/false.
-static int l_cloud_box(lua_State* L) { return splat_box(L, GameCtxAPI::cloud); }
-static int l_grass_box(lua_State* L) { return splat_box(L, GameCtxAPI::grass); }
+static int l_cloud_box(lua_State* L) { return splat_box(L, GameCtxAPI::ctx.cloud); }
+static int l_grass_box(lua_State* L) { return splat_box(L, GameCtxAPI::ctx.grass); }
 
 static int splat_param(lua_State* L, SplatCloud::System& c) {
   if (lua_gettop(L) == 0) {
@@ -774,9 +774,9 @@ static int splat_param(lua_State* L, SplatCloud::System& c) {
 }
 
 // cloud_ramp([r, g, b, ...]) -> steps. Set the pixelated cloud's colour ramp, dark to light (0-255 triples).
-static int l_cloud_param(lua_State* L) { return splat_param(L, GameCtxAPI::cloud); }
+static int l_cloud_param(lua_State* L) { return splat_param(L, GameCtxAPI::ctx.cloud); }
 // grass_param([name], [value]) -> value. The same settings as cloud_param, for the grass.
-static int l_grass_param(lua_State* L) { return splat_param(L, GameCtxAPI::grass); }
+static int l_grass_param(lua_State* L) { return splat_param(L, GameCtxAPI::ctx.grass); }
 
 static int splat_ramp(lua_State* L, SplatCloud::System& sys) {
   auto& p = sys.p;
@@ -795,8 +795,8 @@ static int splat_ramp(lua_State* L, SplatCloud::System& sys) {
   return 1;
 }
 
-static int l_cloud_ramp(lua_State* L) { return splat_ramp(L, GameCtxAPI::cloud); }
-static int l_grass_ramp(lua_State* L) { return splat_ramp(L, GameCtxAPI::grass); }
+static int l_cloud_ramp(lua_State* L) { return splat_ramp(L, GameCtxAPI::ctx.cloud); }
+static int l_grass_ramp(lua_State* L) { return splat_ramp(L, GameCtxAPI::ctx.grass); }
 
 // cloud_baked([path]) -> path, frames, quads. Name the baked quad file this cloud uses when it is drawn
 // from a file: always on the web build, on desktop with cloud_param("use_baked", true).
@@ -810,8 +810,8 @@ static int splat_baked(lua_State* L, SplatCloud::System& c) {
   lua_pushinteger(L, c.baked_loaded_path.empty() ? 0 : c.sheet_total);
   return 3;
 }
-static int l_cloud_baked(lua_State* L) { return splat_baked(L, GameCtxAPI::cloud); }
-static int l_grass_baked(lua_State* L) { return splat_baked(L, GameCtxAPI::grass); }
+static int l_cloud_baked(lua_State* L) { return splat_baked(L, GameCtxAPI::ctx.cloud); }
+static int l_grass_baked(lua_State* L) { return splat_baked(L, GameCtxAPI::ctx.grass); }
 
 // cloud_bake_save([path]) -> bytes. Desktop: write what is baked now (still, or the whole sprite sheet)
 // to the file; default is the one named with cloud_baked. 0 = nothing written (see the log).
@@ -820,19 +820,19 @@ static int splat_bake_save(lua_State* L, SplatCloud::System& c) {
   lua_pushinteger(L, path[0] ? c.save_baked(path) : 0);
   return 1;
 }
-static int l_cloud_bake_save(lua_State* L) { return splat_bake_save(L, GameCtxAPI::cloud); }
-static int l_grass_bake_save(lua_State* L) { return splat_bake_save(L, GameCtxAPI::grass); }
+static int l_cloud_bake_save(lua_State* L) { return splat_bake_save(L, GameCtxAPI::ctx.cloud); }
+static int l_grass_bake_save(lua_State* L) { return splat_bake_save(L, GameCtxAPI::ctx.grass); }
 
 // cloud_capture(). Pixelated cloud in pixel_mode 1 (capture camera): sample it again from where the camera is now.
 static int l_cloud_capture(lua_State*) {
-  GameCtxAPI::cloud.recapture();
+  GameCtxAPI::ctx.cloud.recapture();
   return 0;
 }
 
 // cloud_export([path]) -> ok. Save the pixelated cloud's low-resolution image as a PNG.
 static int l_cloud_export(lua_State* L) {
   const char* path = luaL_optstring(L, 1, "cloud_sprite.png");
-  lua_pushboolean(L, GameCtxAPI::cloud.export_pixels(path));
+  lua_pushboolean(L, GameCtxAPI::ctx.cloud.export_pixels(path));
   return 1;
 }
 

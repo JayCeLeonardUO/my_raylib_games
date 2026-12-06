@@ -531,8 +531,8 @@ inline void update() {
 
   // splat cloud, step 1: the compute shader fills the splat buffer (no-op while disabled).
   // In pixelated mode it also renders the cloud to its low-resolution target here.
-  cloud.compute(GetFrameTime(), ctx.camera);
-  grass.compute(GetFrameTime(), ctx.camera);
+  ctx.cloud.compute(GetFrameTime(), ctx.camera);
+  ctx.grass.compute(GetFrameTime(), ctx.camera);
 
   RenderAPI::layer_start(RenderLayer::Background, ctx.camera);
   ThreePointLight::begin_frame(ctx.three_point, ctx.camera);
@@ -566,8 +566,8 @@ inline void update() {
   ctx.particles.update(GetFrameTime());
   ctx.particles.draw(ctx);
   sun_draw_marker(ctx); // non_entitys/sun.c
-  grass.draw();
-  cloud.draw(); // splat cloud, step 2: instanced spheres, or the pixelated image of them
+  ctx.grass.draw();
+  ctx.cloud.draw(); // splat cloud, step 2: instanced spheres, or the pixelated image of them
   system_draw_base_models(ctx); // trait_systems/base_models.c
 
   // debug: the entities again with the point-light shader. It passes the depth test at equal

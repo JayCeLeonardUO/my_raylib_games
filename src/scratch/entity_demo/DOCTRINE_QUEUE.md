@@ -27,7 +27,7 @@ The id is what the factory is given as its argument, e.g. `["N2", "S10"]`.
 - Leave the G-buffer and debug-overlay draws of the ground where they are (they belong to N6); they just read `ctx.ground.model`.
 - Allowlist: remove `ground`, `ground_normal_map`.
 
-### [ ] N2 cloud and grass instances
+### [x] N2 cloud and grass instances
 - Now: loose `cloud` and `grass` globals of type `SplatCloud::System` (`main.cpp`). About 26 uses in `main.cpp`, `update.c`, `lua_bindings.inc`.
 - Target: members of `State`, `ctx.cloud` and `ctx.grass`. No new file: the type stays in `src/mylibs/splat_cloud.hpp`. This is a rename.
 - Allowlist: remove `cloud`, `grass`.
@@ -98,3 +98,5 @@ Things seen while converting that are not a doctrine move. Add to this list inst
 - `group_names` (`main.cpp`) is a loose name table; constant in practice.
 - The old `ground` global carried `// TODO: should be put on entity_things` (make the ground an entity). The global is gone with N1, so the note is kept here; `ground_init` still carries its `TODO: move things like this into procedural_assets.c`.
 - `GROUND_SIZE`, `GROUND_THICKNESS`, `GROUND_TOP_Y` are still loose constants and the slab transform `MatrixTranslate(0, GROUND_TOP_Y - GROUND_THICKNESS * 0.5f, 0)` is written out three times (`ground_draw`, the G-buffer pass, the point-light debug overlay).
+- `main.cpp`, just below `inline State ctx;`: the comment `TODO:: this should be in the state ctx so I dont have to chase down when reloading level. should be an arena.` now has nothing under it. It used to head the loose `particles`, `glints`, `cloud` and `grass` globals, all of which are on `ctx` since N2; only its "should be an arena" half is still open.
+- `reset_level()` resets `ctx.cloud` and `ctx.grass` by hand, member by member with the rest of `State`; nothing checks that a new `State` member is reset there.

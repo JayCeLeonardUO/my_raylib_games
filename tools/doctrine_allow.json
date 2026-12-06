@@ -1,8 +1,6 @@
 {
   "_comment": "Globals and static locals that predate the doctrine (src/scratch/entity_demo/DOCTRINE.md rule 3). tools/doctrine_check.py fails on anything not listed here, and on any entry here that no longer exists, so these lists only shrink. Remove an entry in the same commit that moves the state onto State.",
   "main_globals": [
-    "cloud",
-    "grass",
     "show_lua_history"
   ],
   "static_locals": [
