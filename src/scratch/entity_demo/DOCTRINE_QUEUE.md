@@ -38,7 +38,7 @@ The id is what the factory is given as its argument, e.g. `["N2", "S10"]`.
 - Careful: `reset_level()` touches almost everything (entities, Lua VM, models, cloud, grass, game_reset). It is the one function that legitimately needs a wide concept; list every member it resets. It calls helpers defined in `main.cpp` inside `namespace GameCtxAPI` (`clear_entities`, `game_reset`), so `levels.c` cannot be included from `non_entitys.c` at file scope. If that is the case, mark this entry `[!]` and say so instead of bending rule 2.
 - Allowlist: remove `main.cpp: std::vector<std::string> levels`, `main.cpp: std::string picked`.
 
-### [ ] N4 camera controller
+### [x] N4 camera controller
 - Now: `update_crpg_camera(Camera3D& cam)` near the end of `main.cpp` (WASD pan, right-drag orbit, wheel zoom), with its tweakables as locals.
 - Target: `non_entitys/camera_controller.c`. `struct camera_controller_data` for the tweakables as `ctx.camera_controller`; `camera_controller_update(CameraControllerCtx auto& ctx)`.
 - Needs from ctx: `camera`, `camera_controller`.
@@ -101,3 +101,7 @@ Things seen while converting that are not a doctrine move. Add to this list inst
 - `main.cpp`, just below `inline State ctx;`: the comment `TODO:: this should be in the state ctx so I dont have to chase down when reloading level. should be an arena.` now has nothing under it. It used to head the loose `particles`, `glints`, `cloud` and `grass` globals, all of which are on `ctx` since N2; only its "should be an arena" half is still open.
 - `reset_level()` resets `ctx.cloud` and `ctx.grass` by hand, member by member with the rest of `State`; nothing checks that a new `State` member is reset there.
 - `reset_level()` does not reset `ctx.show_lua_history`, so the Lua history window stays open across a level load, as it did when the flag was a loose global. `tools/doctrine_allow.json` `main_globals` is now empty.
+- The N4 entry described the camera controller as "WASD pan, right-drag orbit, wheel zoom". There is no wheel zoom in the code: it only pans and orbits.
+- `camera_controller_update` does its own console gating (rule 6) by calling `GameConsoleAPI::visible()`, the way it already calls `ImGui::GetIO()` and `IsKeyDown`. The console's visibility is a static inside `src/mylibs/game_console_api.hpp`, not a field of `ctx`, so the `CameraControllerCtx` concept does not show that dependency; only the file header does.
+- `camera_controller_update` divides by `radius` in the orbit (`asinf(offset.y / radius)`) with no guard for the camera sitting on its target.
+- `ctx.camera_controller` has no panel and `reset_level()` does not reset it. Its four values were constants before N4, so nothing can change them yet.

@@ -172,7 +172,7 @@ template <> struct hash<Pair> {
 // GameCtxAPI
 // ============================================================================
 
-#include "non_entitys.c" // every non-entity (three-point lighting, ground, fog, sun, sun glints): the one include for them
+#include "non_entitys.c" // every non-entity (three-point lighting, ground, fog, sun, sun glints, camera controller): the one include for them
 
 namespace GameCtxAPI { // TODO: this namespace is annoying. now that I look at it with fresh eyes.
 // I could not find the update via the outline. it was hidden
@@ -299,6 +299,9 @@ struct State {
 
   // ---- sun glints: sprites on the particles that mirror the sun at the camera ----
   sun_glints_data sun_glints;
+
+  // ---- camera controller: the tweakables of the WASD-pan / right-drag-orbit camera ----
+  camera_controller_data camera_controller;
 
   // ---- splat systems (src/mylibs/splat_cloud.hpp); level state, set up by a level ----
   SplatCloud::System cloud; // compute-shader SDF cloud drawn as instanced spheres
@@ -1261,66 +1264,6 @@ inline void draw_imgui() {
   rlImGuiEnd();
 }
 
-// ============================================================================
-// CRPG camera -- WASD pans along the ground, right-drag orbits the target
-// (Baldur's Gate-style). Drop-in replacement for UpdateCamera(.., CAMERA_FREE).
-// ============================================================================
-inline void update_crpg_camera(Camera3D& cam) {
-  float dt = GetFrameTime();
-
-  // tweakables
-  const float pan_speed = 10.0f;   // world units / second
-  const float orbit_sens = 0.005f; // radians / pixel of mouse drag
-
-  //
-  // WASD pan: slide camera + target together across the ground plane
-  //
-  Vector3 forward = Vector3Subtract(cam.target, cam.position);
-  forward.y = 0.0f;
-  forward = Vector3Normalize(forward);
-  Vector3 right = Vector3Normalize(Vector3CrossProduct(forward, {0.0f, 1.0f, 0.0f}));
-
-  Vector3 move = {0.0f, 0.0f, 0.0f};
-  if (IsKeyDown(KEY_W))
-    move = Vector3Add(move, forward);
-  if (IsKeyDown(KEY_S))
-    move = Vector3Subtract(move, forward);
-  if (IsKeyDown(KEY_D))
-    move = Vector3Add(move, right);
-  if (IsKeyDown(KEY_A))
-    move = Vector3Subtract(move, right);
-  if (Vector3Length(move) > 0.0f) {
-    move = Vector3Scale(Vector3Normalize(move), pan_speed * dt);
-    cam.position = Vector3Add(cam.position, move);
-    cam.target = Vector3Add(cam.target, move);
-  }
-
-  //
-  // right-drag orbit: rotate camera around the target (yaw + clamped pitch)
-  //
-  if (IsMouseButtonDown(MOUSE_BUTTON_RIGHT) && !ImGui::GetIO().WantCaptureMouse) {
-    Vector2 d = GetMouseDelta();
-    Vector3 offset = Vector3Subtract(cam.position, cam.target);
-    float radius = Vector3Length(offset);
-
-    float yaw = atan2f(offset.x, offset.z) - d.x * orbit_sens;
-    float pitch = asinf(offset.y / radius) - d.y * orbit_sens;
-
-    // clamp pitch: stay above ground, below straight-down (no pole flip)
-    const float pitch_min = 0.05f; // ~3 deg above horizon
-    const float pitch_max = 1.45f; // ~83 deg, near top-down
-    if (pitch < pitch_min)
-      pitch = pitch_min;
-    if (pitch > pitch_max)
-      pitch = pitch_max;
-
-    offset.x = radius * cosf(pitch) * sinf(yaw);
-    offset.y = radius * sinf(pitch);
-    offset.z = radius * cosf(pitch) * cosf(yaw);
-    cam.position = Vector3Add(cam.target, offset);
-  }
-}
-
 } // namespace GameCtxAPI
 
 #include "traits.inc"
@@ -1355,8 +1298,7 @@ static void frame() {
   if (IsKeyPressed(KEY_GRAVE))
     GameConsoleAPI::toggle_visible();
 
-  if (!GameConsoleAPI::visible())
-    GameCtxAPI::update_crpg_camera(GameCtxAPI::ctx.camera);
+  camera_controller_update(GameCtxAPI::ctx); // non_entitys/camera_controller.c; does nothing while the console is open
 
   BeginDrawing();
   ClearBackground(DARKGRAY);
