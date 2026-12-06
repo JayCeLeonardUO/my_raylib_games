@@ -25,31 +25,31 @@
  *
  * | Lua / console name | Enum | Declared at | Doc | Use sites |
  * |---|---|---|---|---|
- * | `bloom` | `TraitId::BLOOM` | `main.cpp:1408` | visual: has_bloom: its texture is a light source, drawn unlit in bloom_color and bloomed (see bloom()) | `main.cpp:727` ADD<br>`main.cpp:1349` HAS<br>`main.cpp:1410` HAS<br>`main.cpp:1445` HAS<br>`main.cpp:2033` HAS |
+ * | `bloom` | `TraitId::BLOOM` | `main.cpp:1416` | visual: has_bloom: its texture is a light source, drawn unlit in bloom_color and bloomed (see bloom()) | `main.cpp:727` ADD<br>`main.cpp:1357` HAS<br>`main.cpp:1418` HAS<br>`main.cpp:1453` HAS<br>`main.cpp:2041` HAS |
  * | `card_face_up` | `TraitId::CARD_FACE_UP` | `game.c:144` | poker: this card is visible; it shows its name in the hover card | `game.c:146` ADD<br>`game.c:149` RM<br>`game.c:268` HAS<br>`game.c:451` HAS |
  * | `card_in_deck` | `TraitId::CARD_IN_DECK` | `game.c:160` | poker: card location: in the deck, not dealt | `game.c:163` RM<br>`game.c:221` HAS<br>`game.c:391` HAS |
  * | `card_in_hand` | `TraitId::CARD_IN_HAND` | `game.c:161` | poker: card location: a hole card; its spawner is the player | `game.c:164` RM<br>`game.c:223` HAS<br>`game.c:393` HAS |
  * | `card_on_board` | `TraitId::CARD_ON_BOARD` | `game.c:162` | poker: card location: a community card on the table | `game.c:165` RM<br>`game.c:225` HAS<br>`game.c:395` HAS |
- * | `casts_shadow` | `TraitId::CASTS_SHADOW` | `main.cpp:1076` | visual: draw flag: drawn again into the shadow pass, so it casts a shadow | `main.cpp:1088` HAS<br>`main.cpp:2107` HAS<br>`main.cpp:2112` ADD<br>`main.cpp:2117` RM |
- * | `cross_slash_hitbox` | `TraitId::CROSS_SLASH_HITBOX` | `main.cpp:560` | short-lived hitbox spawned by a cross slash; hits what it touches | `main.cpp:562` HAS<br>`main.cpp:562` HAS<br>`main.cpp:586` HAS<br>`main.cpp:1000` ADD |
- * | `hover_card` | `TraitId::HOVER_CARD` | `main.cpp:1671` | shows this entity's log_text in a card at the mouse while hovered | `game.c:147` ADD<br>`game.c:150` RM<br>`main.cpp:1673` HAS |
- * | `is_animation` | `TraitId::IS_ANIMATION` | `main.cpp:1633` | visual: draws animation_id as a screen-space frame sequence; no model | `lua_bindings.inc:294` ADD<br>`main.cpp:1034` ADD<br>`main.cpp:1635` HAS |
- * | `is_billboard` | `TraitId::IS_BILLBOARD` | `main.cpp:1467` | visual: drawn as a camera-facing billboard in the UI_World layer | `main.cpp:1088` HAS<br>`main.cpp:1350` HAS<br>`main.cpp:1447` HAS<br>`main.cpp:1468` HAS |
+ * | `casts_shadow` | `TraitId::CASTS_SHADOW` | `main.cpp:1084` | visual: draw flag: drawn again into the shadow pass, so it casts a shadow | `main.cpp:1096` HAS<br>`main.cpp:2115` HAS<br>`main.cpp:2120` ADD<br>`main.cpp:2125` RM |
+ * | `cross_slash_hitbox` | `TraitId::CROSS_SLASH_HITBOX` | `main.cpp:560` | short-lived hitbox spawned by a cross slash; hits what it touches | `main.cpp:562` HAS<br>`main.cpp:562` HAS<br>`main.cpp:586` HAS<br>`main.cpp:1008` ADD |
+ * | `hover_card` | `TraitId::HOVER_CARD` | `main.cpp:1679` | shows this entity's log_text in a card at the mouse while hovered | `game.c:147` ADD<br>`game.c:150` RM<br>`main.cpp:1681` HAS |
+ * | `is_animation` | `TraitId::IS_ANIMATION` | `main.cpp:1641` | visual: draws animation_id as a screen-space frame sequence; no model | `lua_bindings.inc:294` ADD<br>`main.cpp:1042` ADD<br>`main.cpp:1643` HAS |
+ * | `is_billboard` | `TraitId::IS_BILLBOARD` | `main.cpp:1475` | visual: drawn as a camera-facing billboard in the UI_World layer | `main.cpp:1096` HAS<br>`main.cpp:1358` HAS<br>`main.cpp:1455` HAS<br>`main.cpp:1476` HAS |
  * | `is_card` | `TraitId::IS_CARD` | `game.c:202` | poker: a playing card; rank and suit via card_rank() / card_suit() | `game.c:218` HAS<br>`game.c:254` ADD |
  * | `is_grid_aligned` | `TraitId::IS_GRID_ALIGNED` | `main.cpp:529` | position snaps to integer x/z whenever it moves | `main.cpp:530` HAS |
- * | `is_hitbox` | `TraitId::IS_HITBOX` | `main.cpp:1417` | debug: draws its world bounding box in red | `main.cpp:1001` ADD<br>`main.cpp:1418` HAS |
- * | `is_looping` | `TraitId::IS_LOOPING` | `main.cpp:1639` | the IS_ANIMATION frame sequence wraps instead of holding the last frame | `lua_bindings.inc:297` ADD<br>`main.cpp:1641` HAS |
+ * | `is_hitbox` | `TraitId::IS_HITBOX` | `main.cpp:1425` | debug: draws its world bounding box in red | `main.cpp:1009` ADD<br>`main.cpp:1426` HAS |
+ * | `is_looping` | `TraitId::IS_LOOPING` | `main.cpp:1647` | the IS_ANIMATION frame sequence wraps instead of holding the last frame | `lua_bindings.inc:297` ADD<br>`main.cpp:1649` HAS |
  * | `is_pushable` | `TraitId::IS_PUSHABLE` | `main.cpp:567` | takes velocity from pushes and from moving entities that hit it | `main.cpp:568` HAS<br>`main.cpp:600` HAS |
- * | `is_text` | `TraitId::IS_TEXT` | `main.cpp:1655` | visual: fading screen-space label from log_text (spawn_label) | `main.cpp:342` ADD<br>`main.cpp:1656` HAS |
+ * | `is_text` | `TraitId::IS_TEXT` | `main.cpp:1663` | visual: fading screen-space label from log_text (spawn_label) | `main.cpp:342` ADD<br>`main.cpp:1664` HAS |
  * | `pickup` | `TraitId::PICKUP` | `main.cpp:579` | collected (removed) when a WSAD entity touches it | `cmds.inc:46` ADD<br>`main.cpp:580` HAS |
- * | `point_light` | `TraitId::POINT_LIGHT` | `main.cpp:1073` | visual: a point light at this entity's position; shadow casters are redrawn from it | `main.cpp:726` ADD<br>`main.cpp:1081` HAS<br>`main.cpp:1432` HAS<br>`main.cpp:1810` HAS<br>`main.cpp:2102` HAS |
+ * | `point_light` | `TraitId::POINT_LIGHT` | `main.cpp:1081` | visual: a point light at this entity's position; shadow casters are redrawn from it | `main.cpp:726` ADD<br>`main.cpp:1089` HAS<br>`main.cpp:1440` HAS<br>`main.cpp:1818` HAS<br>`main.cpp:2110` HAS |
  * | `poker_advance` | `TraitId::POKER_ADVANCE` | `game.c:197` | poker: one-shot command on the table: play the next step, then it clears itself | `game.c:276` HAS<br>`game.c:278` RM<br>`game.c:414` ADD |
  * | `poker_folded` | `TraitId::POKER_FOLDED` | `game.c:200` | poker: this player is out of the current hand | `game.c:268` HAS<br>`game.c:287` RM<br>`game.c:328` HAS<br>`game.c:434` HAS<br>`game.c:437` ADD<br>`game.c:439` RM |
  * | `poker_player` | `TraitId::POKER_PLAYER` | `game.c:199` | poker: a seat; gets two hole cards each hand | `game.c:214` HAS<br>`game.c:387` HAS |
  * | `poker_table` | `TraitId::POKER_TABLE` | `game.c:196` | poker: the table; a deck appears on it and the hand is played here | `game.c:212` HAS<br>`game.c:385` HAS |
  * | `poker_winner` | `TraitId::POKER_WINNER` | `game.c:201` | poker: won the last showdown; cleared when the next hand starts | `game.c:216` HAS<br>`game.c:286` RM<br>`game.c:355` ADD<br>`game.c:360` ADD<br>`game.c:389` HAS<br>`game.c:432` HAS |
- * | `three_point_lit` | `TraitId::THREE_POINT_LIT` | `main.cpp:1407` | visual: drawn with the camera-relative key/fill/rim shader | `main.cpp:1413` HAS<br>`main.cpp:2088` HAS<br>`main.cpp:2093` ADD<br>`main.cpp:2098` RM |
- * | `wsad` | `TraitId::WSAD` | `main.cpp:578` | player: moves with WASD, can pick things up and cross slash | `cmds.inc:24` ADD<br>`main.cpp:580` HAS<br>`main.cpp:972` HAS |
+ * | `three_point_lit` | `TraitId::THREE_POINT_LIT` | `main.cpp:1415` | visual: drawn with the camera-relative key/fill/rim shader | `main.cpp:1421` HAS<br>`main.cpp:2096` HAS<br>`main.cpp:2101` ADD<br>`main.cpp:2106` RM |
+ * | `wsad` | `TraitId::WSAD` | `main.cpp:578` | player: moves with WASD, can pick things up and cross slash | `cmds.inc:24` ADD<br>`main.cpp:580` HAS<br>`main.cpp:980` HAS |
  *
  * @section entity_demo_traits_gen_layout Generated layout
  *
@@ -73,30 +73,30 @@
 // Every generated line below ends with the DECLARE_TRAIT tag (file:line) that produced it.
 /// @brief One enumerator per DECLARE_TRAIT, sorted by identifier. `COUNT` is the trait count.
 enum class TraitId : uint8_t {
-  BLOOM, // DECLARE_TRAIT main.cpp:1408
+  BLOOM, // DECLARE_TRAIT main.cpp:1416
   CARD_FACE_UP, // DECLARE_TRAIT game.c:144
   CARD_IN_DECK, // DECLARE_TRAIT game.c:160
   CARD_IN_HAND, // DECLARE_TRAIT game.c:161
   CARD_ON_BOARD, // DECLARE_TRAIT game.c:162
-  CASTS_SHADOW, // DECLARE_TRAIT main.cpp:1076
+  CASTS_SHADOW, // DECLARE_TRAIT main.cpp:1084
   CROSS_SLASH_HITBOX, // DECLARE_TRAIT main.cpp:560
-  HOVER_CARD, // DECLARE_TRAIT main.cpp:1671
-  IS_ANIMATION, // DECLARE_TRAIT main.cpp:1633
-  IS_BILLBOARD, // DECLARE_TRAIT main.cpp:1467
+  HOVER_CARD, // DECLARE_TRAIT main.cpp:1679
+  IS_ANIMATION, // DECLARE_TRAIT main.cpp:1641
+  IS_BILLBOARD, // DECLARE_TRAIT main.cpp:1475
   IS_CARD, // DECLARE_TRAIT game.c:202
   IS_GRID_ALIGNED, // DECLARE_TRAIT main.cpp:529
-  IS_HITBOX, // DECLARE_TRAIT main.cpp:1417
-  IS_LOOPING, // DECLARE_TRAIT main.cpp:1639
+  IS_HITBOX, // DECLARE_TRAIT main.cpp:1425
+  IS_LOOPING, // DECLARE_TRAIT main.cpp:1647
   IS_PUSHABLE, // DECLARE_TRAIT main.cpp:567
-  IS_TEXT, // DECLARE_TRAIT main.cpp:1655
+  IS_TEXT, // DECLARE_TRAIT main.cpp:1663
   PICKUP, // DECLARE_TRAIT main.cpp:579
-  POINT_LIGHT, // DECLARE_TRAIT main.cpp:1073
+  POINT_LIGHT, // DECLARE_TRAIT main.cpp:1081
   POKER_ADVANCE, // DECLARE_TRAIT game.c:197
   POKER_FOLDED, // DECLARE_TRAIT game.c:200
   POKER_PLAYER, // DECLARE_TRAIT game.c:199
   POKER_TABLE, // DECLARE_TRAIT game.c:196
   POKER_WINNER, // DECLARE_TRAIT game.c:201
-  THREE_POINT_LIT, // DECLARE_TRAIT main.cpp:1407
+  THREE_POINT_LIT, // DECLARE_TRAIT main.cpp:1415
   WSAD, // DECLARE_TRAIT main.cpp:578
   COUNT
 };
@@ -107,8 +107,8 @@ constexpr int TRAIT_COUNT = (int)TraitId::COUNT;
 /// it; the doc lines above list the HAS/ADD/RM sites that use it.
 struct TraitBits {
   /// bloom: visual: has_bloom: its texture is a light source, drawn unlit in bloom_color and bloomed (see bloom())
-  ///   used main.cpp:727 ADD, main.cpp:1349 HAS, main.cpp:1410 HAS, main.cpp:1445 HAS, main.cpp:2033 HAS
-  uint8_t bloom : 1 = 0; // DECLARE_TRAIT main.cpp:1408
+  ///   used main.cpp:727 ADD, main.cpp:1357 HAS, main.cpp:1418 HAS, main.cpp:1453 HAS, main.cpp:2041 HAS
+  uint8_t bloom : 1 = 0; // DECLARE_TRAIT main.cpp:1416
   /// card_face_up: poker: this card is visible; it shows its name in the hover card
   ///   used game.c:146 ADD, game.c:149 RM, game.c:268 HAS, game.c:451 HAS
   uint8_t card_face_up : 1 = 0; // DECLARE_TRAIT game.c:144
@@ -122,20 +122,20 @@ struct TraitBits {
   ///   used game.c:165 RM, game.c:225 HAS, game.c:395 HAS
   uint8_t card_on_board : 1 = 0; // DECLARE_TRAIT game.c:162
   /// casts_shadow: visual: draw flag: drawn again into the shadow pass, so it casts a shadow
-  ///   used main.cpp:1088 HAS, main.cpp:2107 HAS, main.cpp:2112 ADD, main.cpp:2117 RM
-  uint8_t casts_shadow : 1 = 0; // DECLARE_TRAIT main.cpp:1076
+  ///   used main.cpp:1096 HAS, main.cpp:2115 HAS, main.cpp:2120 ADD, main.cpp:2125 RM
+  uint8_t casts_shadow : 1 = 0; // DECLARE_TRAIT main.cpp:1084
   /// cross_slash_hitbox: short-lived hitbox spawned by a cross slash; hits what it touches
-  ///   used main.cpp:562 HAS, main.cpp:562 HAS, main.cpp:586 HAS, main.cpp:1000 ADD
+  ///   used main.cpp:562 HAS, main.cpp:562 HAS, main.cpp:586 HAS, main.cpp:1008 ADD
   uint8_t cross_slash_hitbox : 1 = 0; // DECLARE_TRAIT main.cpp:560
   /// hover_card: shows this entity's log_text in a card at the mouse while hovered
-  ///   used game.c:147 ADD, game.c:150 RM, main.cpp:1673 HAS
-  uint8_t hover_card : 1 = 0; // DECLARE_TRAIT main.cpp:1671
+  ///   used game.c:147 ADD, game.c:150 RM, main.cpp:1681 HAS
+  uint8_t hover_card : 1 = 0; // DECLARE_TRAIT main.cpp:1679
   /// is_animation: visual: draws animation_id as a screen-space frame sequence; no model
-  ///   used lua_bindings.inc:294 ADD, main.cpp:1034 ADD, main.cpp:1635 HAS
-  uint8_t is_animation : 1 = 0; // DECLARE_TRAIT main.cpp:1633
+  ///   used lua_bindings.inc:294 ADD, main.cpp:1042 ADD, main.cpp:1643 HAS
+  uint8_t is_animation : 1 = 0; // DECLARE_TRAIT main.cpp:1641
   /// is_billboard: visual: drawn as a camera-facing billboard in the UI_World layer
-  ///   used main.cpp:1088 HAS, main.cpp:1350 HAS, main.cpp:1447 HAS, main.cpp:1468 HAS
-  uint8_t is_billboard : 1 = 0; // DECLARE_TRAIT main.cpp:1467
+  ///   used main.cpp:1096 HAS, main.cpp:1358 HAS, main.cpp:1455 HAS, main.cpp:1476 HAS
+  uint8_t is_billboard : 1 = 0; // DECLARE_TRAIT main.cpp:1475
   /// is_card: poker: a playing card; rank and suit via card_rank() / card_suit()
   ///   used game.c:218 HAS, game.c:254 ADD
   uint8_t is_card : 1 = 0; // DECLARE_TRAIT game.c:202
@@ -143,23 +143,23 @@ struct TraitBits {
   ///   used main.cpp:530 HAS
   uint8_t is_grid_aligned : 1 = 0; // DECLARE_TRAIT main.cpp:529
   /// is_hitbox: debug: draws its world bounding box in red
-  ///   used main.cpp:1001 ADD, main.cpp:1418 HAS
-  uint8_t is_hitbox : 1 = 0; // DECLARE_TRAIT main.cpp:1417
+  ///   used main.cpp:1009 ADD, main.cpp:1426 HAS
+  uint8_t is_hitbox : 1 = 0; // DECLARE_TRAIT main.cpp:1425
   /// is_looping: the IS_ANIMATION frame sequence wraps instead of holding the last frame
-  ///   used lua_bindings.inc:297 ADD, main.cpp:1641 HAS
-  uint8_t is_looping : 1 = 0; // DECLARE_TRAIT main.cpp:1639
+  ///   used lua_bindings.inc:297 ADD, main.cpp:1649 HAS
+  uint8_t is_looping : 1 = 0; // DECLARE_TRAIT main.cpp:1647
   /// is_pushable: takes velocity from pushes and from moving entities that hit it
   ///   used main.cpp:568 HAS, main.cpp:600 HAS
   uint8_t is_pushable : 1 = 0; // DECLARE_TRAIT main.cpp:567
   /// is_text: visual: fading screen-space label from log_text (spawn_label)
-  ///   used main.cpp:342 ADD, main.cpp:1656 HAS
-  uint8_t is_text : 1 = 0; // DECLARE_TRAIT main.cpp:1655
+  ///   used main.cpp:342 ADD, main.cpp:1664 HAS
+  uint8_t is_text : 1 = 0; // DECLARE_TRAIT main.cpp:1663
   /// pickup: collected (removed) when a WSAD entity touches it
   ///   used cmds.inc:46 ADD, main.cpp:580 HAS
   uint8_t pickup : 1 = 0; // DECLARE_TRAIT main.cpp:579
   /// point_light: visual: a point light at this entity's position; shadow casters are redrawn from it
-  ///   used main.cpp:726 ADD, main.cpp:1081 HAS, main.cpp:1432 HAS, main.cpp:1810 HAS, main.cpp:2102 HAS
-  uint8_t point_light : 1 = 0; // DECLARE_TRAIT main.cpp:1073
+  ///   used main.cpp:726 ADD, main.cpp:1089 HAS, main.cpp:1440 HAS, main.cpp:1818 HAS, main.cpp:2110 HAS
+  uint8_t point_light : 1 = 0; // DECLARE_TRAIT main.cpp:1081
   /// poker_advance: poker: one-shot command on the table: play the next step, then it clears itself
   ///   used game.c:276 HAS, game.c:278 RM, game.c:414 ADD
   uint8_t poker_advance : 1 = 0; // DECLARE_TRAIT game.c:197
@@ -176,68 +176,68 @@ struct TraitBits {
   ///   used game.c:216 HAS, game.c:286 RM, game.c:355 ADD, game.c:360 ADD, game.c:389 HAS, game.c:432 HAS
   uint8_t poker_winner : 1 = 0; // DECLARE_TRAIT game.c:201
   /// three_point_lit: visual: drawn with the camera-relative key/fill/rim shader
-  ///   used main.cpp:1413 HAS, main.cpp:2088 HAS, main.cpp:2093 ADD, main.cpp:2098 RM
-  uint8_t three_point_lit : 1 = 0; // DECLARE_TRAIT main.cpp:1407
+  ///   used main.cpp:1421 HAS, main.cpp:2096 HAS, main.cpp:2101 ADD, main.cpp:2106 RM
+  uint8_t three_point_lit : 1 = 0; // DECLARE_TRAIT main.cpp:1415
   /// wsad: player: moves with WASD, can pick things up and cross slash
-  ///   used cmds.inc:24 ADD, main.cpp:580 HAS, main.cpp:972 HAS
+  ///   used cmds.inc:24 ADD, main.cpp:580 HAS, main.cpp:980 HAS
   uint8_t wsad : 1 = 0; // DECLARE_TRAIT main.cpp:578
 
   bool get(TraitId id) const {
     switch (id) {
-    case TraitId::BLOOM: return bloom; // DECLARE_TRAIT main.cpp:1408
+    case TraitId::BLOOM: return bloom; // DECLARE_TRAIT main.cpp:1416
     case TraitId::CARD_FACE_UP: return card_face_up; // DECLARE_TRAIT game.c:144
     case TraitId::CARD_IN_DECK: return card_in_deck; // DECLARE_TRAIT game.c:160
     case TraitId::CARD_IN_HAND: return card_in_hand; // DECLARE_TRAIT game.c:161
     case TraitId::CARD_ON_BOARD: return card_on_board; // DECLARE_TRAIT game.c:162
-    case TraitId::CASTS_SHADOW: return casts_shadow; // DECLARE_TRAIT main.cpp:1076
+    case TraitId::CASTS_SHADOW: return casts_shadow; // DECLARE_TRAIT main.cpp:1084
     case TraitId::CROSS_SLASH_HITBOX: return cross_slash_hitbox; // DECLARE_TRAIT main.cpp:560
-    case TraitId::HOVER_CARD: return hover_card; // DECLARE_TRAIT main.cpp:1671
-    case TraitId::IS_ANIMATION: return is_animation; // DECLARE_TRAIT main.cpp:1633
-    case TraitId::IS_BILLBOARD: return is_billboard; // DECLARE_TRAIT main.cpp:1467
+    case TraitId::HOVER_CARD: return hover_card; // DECLARE_TRAIT main.cpp:1679
+    case TraitId::IS_ANIMATION: return is_animation; // DECLARE_TRAIT main.cpp:1641
+    case TraitId::IS_BILLBOARD: return is_billboard; // DECLARE_TRAIT main.cpp:1475
     case TraitId::IS_CARD: return is_card; // DECLARE_TRAIT game.c:202
     case TraitId::IS_GRID_ALIGNED: return is_grid_aligned; // DECLARE_TRAIT main.cpp:529
-    case TraitId::IS_HITBOX: return is_hitbox; // DECLARE_TRAIT main.cpp:1417
-    case TraitId::IS_LOOPING: return is_looping; // DECLARE_TRAIT main.cpp:1639
+    case TraitId::IS_HITBOX: return is_hitbox; // DECLARE_TRAIT main.cpp:1425
+    case TraitId::IS_LOOPING: return is_looping; // DECLARE_TRAIT main.cpp:1647
     case TraitId::IS_PUSHABLE: return is_pushable; // DECLARE_TRAIT main.cpp:567
-    case TraitId::IS_TEXT: return is_text; // DECLARE_TRAIT main.cpp:1655
+    case TraitId::IS_TEXT: return is_text; // DECLARE_TRAIT main.cpp:1663
     case TraitId::PICKUP: return pickup; // DECLARE_TRAIT main.cpp:579
-    case TraitId::POINT_LIGHT: return point_light; // DECLARE_TRAIT main.cpp:1073
+    case TraitId::POINT_LIGHT: return point_light; // DECLARE_TRAIT main.cpp:1081
     case TraitId::POKER_ADVANCE: return poker_advance; // DECLARE_TRAIT game.c:197
     case TraitId::POKER_FOLDED: return poker_folded; // DECLARE_TRAIT game.c:200
     case TraitId::POKER_PLAYER: return poker_player; // DECLARE_TRAIT game.c:199
     case TraitId::POKER_TABLE: return poker_table; // DECLARE_TRAIT game.c:196
     case TraitId::POKER_WINNER: return poker_winner; // DECLARE_TRAIT game.c:201
-    case TraitId::THREE_POINT_LIT: return three_point_lit; // DECLARE_TRAIT main.cpp:1407
+    case TraitId::THREE_POINT_LIT: return three_point_lit; // DECLARE_TRAIT main.cpp:1415
     case TraitId::WSAD: return wsad; // DECLARE_TRAIT main.cpp:578
     default: return false;
     }
   }
   void set(TraitId id, bool v) {
     switch (id) {
-    case TraitId::BLOOM: bloom = v; break; // DECLARE_TRAIT main.cpp:1408
+    case TraitId::BLOOM: bloom = v; break; // DECLARE_TRAIT main.cpp:1416
     case TraitId::CARD_FACE_UP: card_face_up = v; break; // DECLARE_TRAIT game.c:144
     case TraitId::CARD_IN_DECK: card_in_deck = v; break; // DECLARE_TRAIT game.c:160
     case TraitId::CARD_IN_HAND: card_in_hand = v; break; // DECLARE_TRAIT game.c:161
     case TraitId::CARD_ON_BOARD: card_on_board = v; break; // DECLARE_TRAIT game.c:162
-    case TraitId::CASTS_SHADOW: casts_shadow = v; break; // DECLARE_TRAIT main.cpp:1076
+    case TraitId::CASTS_SHADOW: casts_shadow = v; break; // DECLARE_TRAIT main.cpp:1084
     case TraitId::CROSS_SLASH_HITBOX: cross_slash_hitbox = v; break; // DECLARE_TRAIT main.cpp:560
-    case TraitId::HOVER_CARD: hover_card = v; break; // DECLARE_TRAIT main.cpp:1671
-    case TraitId::IS_ANIMATION: is_animation = v; break; // DECLARE_TRAIT main.cpp:1633
-    case TraitId::IS_BILLBOARD: is_billboard = v; break; // DECLARE_TRAIT main.cpp:1467
+    case TraitId::HOVER_CARD: hover_card = v; break; // DECLARE_TRAIT main.cpp:1679
+    case TraitId::IS_ANIMATION: is_animation = v; break; // DECLARE_TRAIT main.cpp:1641
+    case TraitId::IS_BILLBOARD: is_billboard = v; break; // DECLARE_TRAIT main.cpp:1475
     case TraitId::IS_CARD: is_card = v; break; // DECLARE_TRAIT game.c:202
     case TraitId::IS_GRID_ALIGNED: is_grid_aligned = v; break; // DECLARE_TRAIT main.cpp:529
-    case TraitId::IS_HITBOX: is_hitbox = v; break; // DECLARE_TRAIT main.cpp:1417
-    case TraitId::IS_LOOPING: is_looping = v; break; // DECLARE_TRAIT main.cpp:1639
+    case TraitId::IS_HITBOX: is_hitbox = v; break; // DECLARE_TRAIT main.cpp:1425
+    case TraitId::IS_LOOPING: is_looping = v; break; // DECLARE_TRAIT main.cpp:1647
     case TraitId::IS_PUSHABLE: is_pushable = v; break; // DECLARE_TRAIT main.cpp:567
-    case TraitId::IS_TEXT: is_text = v; break; // DECLARE_TRAIT main.cpp:1655
+    case TraitId::IS_TEXT: is_text = v; break; // DECLARE_TRAIT main.cpp:1663
     case TraitId::PICKUP: pickup = v; break; // DECLARE_TRAIT main.cpp:579
-    case TraitId::POINT_LIGHT: point_light = v; break; // DECLARE_TRAIT main.cpp:1073
+    case TraitId::POINT_LIGHT: point_light = v; break; // DECLARE_TRAIT main.cpp:1081
     case TraitId::POKER_ADVANCE: poker_advance = v; break; // DECLARE_TRAIT game.c:197
     case TraitId::POKER_FOLDED: poker_folded = v; break; // DECLARE_TRAIT game.c:200
     case TraitId::POKER_PLAYER: poker_player = v; break; // DECLARE_TRAIT game.c:199
     case TraitId::POKER_TABLE: poker_table = v; break; // DECLARE_TRAIT game.c:196
     case TraitId::POKER_WINNER: poker_winner = v; break; // DECLARE_TRAIT game.c:201
-    case TraitId::THREE_POINT_LIT: three_point_lit = v; break; // DECLARE_TRAIT main.cpp:1407
+    case TraitId::THREE_POINT_LIT: three_point_lit = v; break; // DECLARE_TRAIT main.cpp:1415
     case TraitId::WSAD: wsad = v; break; // DECLARE_TRAIT main.cpp:578
     default: break;
     }
@@ -255,30 +255,30 @@ struct TraitInfo {
 };
 /// @brief One row per trait, indexed by `(int)TraitId`.
 inline constexpr TraitInfo TRAIT_INFO[TRAIT_COUNT] = {
-    {TraitId::BLOOM, "BLOOM", "bloom", "visual: has_bloom: its texture is a light source, drawn unlit in bloom_color and bloomed (see bloom())", "main.cpp", 1408}, // DECLARE_TRAIT main.cpp:1408
+    {TraitId::BLOOM, "BLOOM", "bloom", "visual: has_bloom: its texture is a light source, drawn unlit in bloom_color and bloomed (see bloom())", "main.cpp", 1416}, // DECLARE_TRAIT main.cpp:1416
     {TraitId::CARD_FACE_UP, "CARD_FACE_UP", "card_face_up", "poker: this card is visible; it shows its name in the hover card", "game.c", 144}, // DECLARE_TRAIT game.c:144
     {TraitId::CARD_IN_DECK, "CARD_IN_DECK", "card_in_deck", "poker: card location: in the deck, not dealt", "game.c", 160}, // DECLARE_TRAIT game.c:160
     {TraitId::CARD_IN_HAND, "CARD_IN_HAND", "card_in_hand", "poker: card location: a hole card; its spawner is the player", "game.c", 161}, // DECLARE_TRAIT game.c:161
     {TraitId::CARD_ON_BOARD, "CARD_ON_BOARD", "card_on_board", "poker: card location: a community card on the table", "game.c", 162}, // DECLARE_TRAIT game.c:162
-    {TraitId::CASTS_SHADOW, "CASTS_SHADOW", "casts_shadow", "visual: draw flag: drawn again into the shadow pass, so it casts a shadow", "main.cpp", 1076}, // DECLARE_TRAIT main.cpp:1076
+    {TraitId::CASTS_SHADOW, "CASTS_SHADOW", "casts_shadow", "visual: draw flag: drawn again into the shadow pass, so it casts a shadow", "main.cpp", 1084}, // DECLARE_TRAIT main.cpp:1084
     {TraitId::CROSS_SLASH_HITBOX, "CROSS_SLASH_HITBOX", "cross_slash_hitbox", "short-lived hitbox spawned by a cross slash; hits what it touches", "main.cpp", 560}, // DECLARE_TRAIT main.cpp:560
-    {TraitId::HOVER_CARD, "HOVER_CARD", "hover_card", "shows this entity's log_text in a card at the mouse while hovered", "main.cpp", 1671}, // DECLARE_TRAIT main.cpp:1671
-    {TraitId::IS_ANIMATION, "IS_ANIMATION", "is_animation", "visual: draws animation_id as a screen-space frame sequence; no model", "main.cpp", 1633}, // DECLARE_TRAIT main.cpp:1633
-    {TraitId::IS_BILLBOARD, "IS_BILLBOARD", "is_billboard", "visual: drawn as a camera-facing billboard in the UI_World layer", "main.cpp", 1467}, // DECLARE_TRAIT main.cpp:1467
+    {TraitId::HOVER_CARD, "HOVER_CARD", "hover_card", "shows this entity's log_text in a card at the mouse while hovered", "main.cpp", 1679}, // DECLARE_TRAIT main.cpp:1679
+    {TraitId::IS_ANIMATION, "IS_ANIMATION", "is_animation", "visual: draws animation_id as a screen-space frame sequence; no model", "main.cpp", 1641}, // DECLARE_TRAIT main.cpp:1641
+    {TraitId::IS_BILLBOARD, "IS_BILLBOARD", "is_billboard", "visual: drawn as a camera-facing billboard in the UI_World layer", "main.cpp", 1475}, // DECLARE_TRAIT main.cpp:1475
     {TraitId::IS_CARD, "IS_CARD", "is_card", "poker: a playing card; rank and suit via card_rank() / card_suit()", "game.c", 202}, // DECLARE_TRAIT game.c:202
     {TraitId::IS_GRID_ALIGNED, "IS_GRID_ALIGNED", "is_grid_aligned", "position snaps to integer x/z whenever it moves", "main.cpp", 529}, // DECLARE_TRAIT main.cpp:529
-    {TraitId::IS_HITBOX, "IS_HITBOX", "is_hitbox", "debug: draws its world bounding box in red", "main.cpp", 1417}, // DECLARE_TRAIT main.cpp:1417
-    {TraitId::IS_LOOPING, "IS_LOOPING", "is_looping", "the IS_ANIMATION frame sequence wraps instead of holding the last frame", "main.cpp", 1639}, // DECLARE_TRAIT main.cpp:1639
+    {TraitId::IS_HITBOX, "IS_HITBOX", "is_hitbox", "debug: draws its world bounding box in red", "main.cpp", 1425}, // DECLARE_TRAIT main.cpp:1425
+    {TraitId::IS_LOOPING, "IS_LOOPING", "is_looping", "the IS_ANIMATION frame sequence wraps instead of holding the last frame", "main.cpp", 1647}, // DECLARE_TRAIT main.cpp:1647
     {TraitId::IS_PUSHABLE, "IS_PUSHABLE", "is_pushable", "takes velocity from pushes and from moving entities that hit it", "main.cpp", 567}, // DECLARE_TRAIT main.cpp:567
-    {TraitId::IS_TEXT, "IS_TEXT", "is_text", "visual: fading screen-space label from log_text (spawn_label)", "main.cpp", 1655}, // DECLARE_TRAIT main.cpp:1655
+    {TraitId::IS_TEXT, "IS_TEXT", "is_text", "visual: fading screen-space label from log_text (spawn_label)", "main.cpp", 1663}, // DECLARE_TRAIT main.cpp:1663
     {TraitId::PICKUP, "PICKUP", "pickup", "collected (removed) when a WSAD entity touches it", "main.cpp", 579}, // DECLARE_TRAIT main.cpp:579
-    {TraitId::POINT_LIGHT, "POINT_LIGHT", "point_light", "visual: a point light at this entity's position; shadow casters are redrawn from it", "main.cpp", 1073}, // DECLARE_TRAIT main.cpp:1073
+    {TraitId::POINT_LIGHT, "POINT_LIGHT", "point_light", "visual: a point light at this entity's position; shadow casters are redrawn from it", "main.cpp", 1081}, // DECLARE_TRAIT main.cpp:1081
     {TraitId::POKER_ADVANCE, "POKER_ADVANCE", "poker_advance", "poker: one-shot command on the table: play the next step, then it clears itself", "game.c", 197}, // DECLARE_TRAIT game.c:197
     {TraitId::POKER_FOLDED, "POKER_FOLDED", "poker_folded", "poker: this player is out of the current hand", "game.c", 200}, // DECLARE_TRAIT game.c:200
     {TraitId::POKER_PLAYER, "POKER_PLAYER", "poker_player", "poker: a seat; gets two hole cards each hand", "game.c", 199}, // DECLARE_TRAIT game.c:199
     {TraitId::POKER_TABLE, "POKER_TABLE", "poker_table", "poker: the table; a deck appears on it and the hand is played here", "game.c", 196}, // DECLARE_TRAIT game.c:196
     {TraitId::POKER_WINNER, "POKER_WINNER", "poker_winner", "poker: won the last showdown; cleared when the next hand starts", "game.c", 201}, // DECLARE_TRAIT game.c:201
-    {TraitId::THREE_POINT_LIT, "THREE_POINT_LIT", "three_point_lit", "visual: drawn with the camera-relative key/fill/rim shader", "main.cpp", 1407}, // DECLARE_TRAIT main.cpp:1407
+    {TraitId::THREE_POINT_LIT, "THREE_POINT_LIT", "three_point_lit", "visual: drawn with the camera-relative key/fill/rim shader", "main.cpp", 1415}, // DECLARE_TRAIT main.cpp:1415
     {TraitId::WSAD, "WSAD", "wsad", "player: moves with WASD, can pick things up and cross slash", "main.cpp", 578}, // DECLARE_TRAIT main.cpp:578
 };
 
@@ -292,10 +292,10 @@ struct TraitSite {
 /// @brief Every use site, grouped by trait in TraitId order.
 inline constexpr TraitSite TRAIT_SITES[80] = {
     {TraitId::BLOOM, "main.cpp", 727, "ADD"}, // ADD_TRAIT main.cpp:727
-    {TraitId::BLOOM, "main.cpp", 1349, "HAS"}, // HAS_TRAIT main.cpp:1349
-    {TraitId::BLOOM, "main.cpp", 1410, "HAS"}, // HAS_TRAIT main.cpp:1410
-    {TraitId::BLOOM, "main.cpp", 1445, "HAS"}, // HAS_TRAIT main.cpp:1445
-    {TraitId::BLOOM, "main.cpp", 2033, "HAS"}, // HAS_TRAIT main.cpp:2033
+    {TraitId::BLOOM, "main.cpp", 1357, "HAS"}, // HAS_TRAIT main.cpp:1357
+    {TraitId::BLOOM, "main.cpp", 1418, "HAS"}, // HAS_TRAIT main.cpp:1418
+    {TraitId::BLOOM, "main.cpp", 1453, "HAS"}, // HAS_TRAIT main.cpp:1453
+    {TraitId::BLOOM, "main.cpp", 2041, "HAS"}, // HAS_TRAIT main.cpp:2041
     {TraitId::CARD_FACE_UP, "game.c", 146, "ADD"}, // ADD_TRAIT game.c:146
     {TraitId::CARD_FACE_UP, "game.c", 149, "RM"}, // RM_TRAIT game.c:149
     {TraitId::CARD_FACE_UP, "game.c", 268, "HAS"}, // HAS_TRAIT game.c:268
@@ -309,42 +309,42 @@ inline constexpr TraitSite TRAIT_SITES[80] = {
     {TraitId::CARD_ON_BOARD, "game.c", 165, "RM"}, // RM_TRAIT game.c:165
     {TraitId::CARD_ON_BOARD, "game.c", 225, "HAS"}, // HAS_TRAIT game.c:225
     {TraitId::CARD_ON_BOARD, "game.c", 395, "HAS"}, // HAS_TRAIT game.c:395
-    {TraitId::CASTS_SHADOW, "main.cpp", 1088, "HAS"}, // HAS_TRAIT main.cpp:1088
-    {TraitId::CASTS_SHADOW, "main.cpp", 2107, "HAS"}, // HAS_TRAIT main.cpp:2107
-    {TraitId::CASTS_SHADOW, "main.cpp", 2112, "ADD"}, // ADD_TRAIT main.cpp:2112
-    {TraitId::CASTS_SHADOW, "main.cpp", 2117, "RM"}, // RM_TRAIT main.cpp:2117
+    {TraitId::CASTS_SHADOW, "main.cpp", 1096, "HAS"}, // HAS_TRAIT main.cpp:1096
+    {TraitId::CASTS_SHADOW, "main.cpp", 2115, "HAS"}, // HAS_TRAIT main.cpp:2115
+    {TraitId::CASTS_SHADOW, "main.cpp", 2120, "ADD"}, // ADD_TRAIT main.cpp:2120
+    {TraitId::CASTS_SHADOW, "main.cpp", 2125, "RM"}, // RM_TRAIT main.cpp:2125
     {TraitId::CROSS_SLASH_HITBOX, "main.cpp", 562, "HAS"}, // HAS_TRAIT main.cpp:562
     {TraitId::CROSS_SLASH_HITBOX, "main.cpp", 562, "HAS"}, // HAS_TRAIT main.cpp:562
     {TraitId::CROSS_SLASH_HITBOX, "main.cpp", 586, "HAS"}, // HAS_TRAIT main.cpp:586
-    {TraitId::CROSS_SLASH_HITBOX, "main.cpp", 1000, "ADD"}, // ADD_TRAIT main.cpp:1000
+    {TraitId::CROSS_SLASH_HITBOX, "main.cpp", 1008, "ADD"}, // ADD_TRAIT main.cpp:1008
     {TraitId::HOVER_CARD, "game.c", 147, "ADD"}, // ADD_TRAIT game.c:147
     {TraitId::HOVER_CARD, "game.c", 150, "RM"}, // RM_TRAIT game.c:150
-    {TraitId::HOVER_CARD, "main.cpp", 1673, "HAS"}, // HAS_TRAIT main.cpp:1673
+    {TraitId::HOVER_CARD, "main.cpp", 1681, "HAS"}, // HAS_TRAIT main.cpp:1681
     {TraitId::IS_ANIMATION, "lua_bindings.inc", 294, "ADD"}, // ADD_TRAIT lua_bindings.inc:294
-    {TraitId::IS_ANIMATION, "main.cpp", 1034, "ADD"}, // ADD_TRAIT main.cpp:1034
-    {TraitId::IS_ANIMATION, "main.cpp", 1635, "HAS"}, // HAS_TRAIT main.cpp:1635
-    {TraitId::IS_BILLBOARD, "main.cpp", 1088, "HAS"}, // HAS_TRAIT main.cpp:1088
-    {TraitId::IS_BILLBOARD, "main.cpp", 1350, "HAS"}, // HAS_TRAIT main.cpp:1350
-    {TraitId::IS_BILLBOARD, "main.cpp", 1447, "HAS"}, // HAS_TRAIT main.cpp:1447
-    {TraitId::IS_BILLBOARD, "main.cpp", 1468, "HAS"}, // HAS_TRAIT main.cpp:1468
+    {TraitId::IS_ANIMATION, "main.cpp", 1042, "ADD"}, // ADD_TRAIT main.cpp:1042
+    {TraitId::IS_ANIMATION, "main.cpp", 1643, "HAS"}, // HAS_TRAIT main.cpp:1643
+    {TraitId::IS_BILLBOARD, "main.cpp", 1096, "HAS"}, // HAS_TRAIT main.cpp:1096
+    {TraitId::IS_BILLBOARD, "main.cpp", 1358, "HAS"}, // HAS_TRAIT main.cpp:1358
+    {TraitId::IS_BILLBOARD, "main.cpp", 1455, "HAS"}, // HAS_TRAIT main.cpp:1455
+    {TraitId::IS_BILLBOARD, "main.cpp", 1476, "HAS"}, // HAS_TRAIT main.cpp:1476
     {TraitId::IS_CARD, "game.c", 218, "HAS"}, // HAS_TRAIT game.c:218
     {TraitId::IS_CARD, "game.c", 254, "ADD"}, // ADD_TRAIT game.c:254
     {TraitId::IS_GRID_ALIGNED, "main.cpp", 530, "HAS"}, // HAS_TRAIT main.cpp:530
-    {TraitId::IS_HITBOX, "main.cpp", 1001, "ADD"}, // ADD_TRAIT main.cpp:1001
-    {TraitId::IS_HITBOX, "main.cpp", 1418, "HAS"}, // HAS_TRAIT main.cpp:1418
+    {TraitId::IS_HITBOX, "main.cpp", 1009, "ADD"}, // ADD_TRAIT main.cpp:1009
+    {TraitId::IS_HITBOX, "main.cpp", 1426, "HAS"}, // HAS_TRAIT main.cpp:1426
     {TraitId::IS_LOOPING, "lua_bindings.inc", 297, "ADD"}, // ADD_TRAIT lua_bindings.inc:297
-    {TraitId::IS_LOOPING, "main.cpp", 1641, "HAS"}, // HAS_TRAIT main.cpp:1641
+    {TraitId::IS_LOOPING, "main.cpp", 1649, "HAS"}, // HAS_TRAIT main.cpp:1649
     {TraitId::IS_PUSHABLE, "main.cpp", 568, "HAS"}, // HAS_TRAIT main.cpp:568
     {TraitId::IS_PUSHABLE, "main.cpp", 600, "HAS"}, // HAS_TRAIT main.cpp:600
     {TraitId::IS_TEXT, "main.cpp", 342, "ADD"}, // ADD_TRAIT main.cpp:342
-    {TraitId::IS_TEXT, "main.cpp", 1656, "HAS"}, // HAS_TRAIT main.cpp:1656
+    {TraitId::IS_TEXT, "main.cpp", 1664, "HAS"}, // HAS_TRAIT main.cpp:1664
     {TraitId::PICKUP, "cmds.inc", 46, "ADD"}, // ADD_TRAIT cmds.inc:46
     {TraitId::PICKUP, "main.cpp", 580, "HAS"}, // HAS_TRAIT main.cpp:580
     {TraitId::POINT_LIGHT, "main.cpp", 726, "ADD"}, // ADD_TRAIT main.cpp:726
-    {TraitId::POINT_LIGHT, "main.cpp", 1081, "HAS"}, // HAS_TRAIT main.cpp:1081
-    {TraitId::POINT_LIGHT, "main.cpp", 1432, "HAS"}, // HAS_TRAIT main.cpp:1432
-    {TraitId::POINT_LIGHT, "main.cpp", 1810, "HAS"}, // HAS_TRAIT main.cpp:1810
-    {TraitId::POINT_LIGHT, "main.cpp", 2102, "HAS"}, // HAS_TRAIT main.cpp:2102
+    {TraitId::POINT_LIGHT, "main.cpp", 1089, "HAS"}, // HAS_TRAIT main.cpp:1089
+    {TraitId::POINT_LIGHT, "main.cpp", 1440, "HAS"}, // HAS_TRAIT main.cpp:1440
+    {TraitId::POINT_LIGHT, "main.cpp", 1818, "HAS"}, // HAS_TRAIT main.cpp:1818
+    {TraitId::POINT_LIGHT, "main.cpp", 2110, "HAS"}, // HAS_TRAIT main.cpp:2110
     {TraitId::POKER_ADVANCE, "game.c", 276, "HAS"}, // HAS_TRAIT game.c:276
     {TraitId::POKER_ADVANCE, "game.c", 278, "RM"}, // RM_TRAIT game.c:278
     {TraitId::POKER_ADVANCE, "game.c", 414, "ADD"}, // ADD_TRAIT game.c:414
@@ -364,13 +364,13 @@ inline constexpr TraitSite TRAIT_SITES[80] = {
     {TraitId::POKER_WINNER, "game.c", 360, "ADD"}, // ADD_TRAIT game.c:360
     {TraitId::POKER_WINNER, "game.c", 389, "HAS"}, // HAS_TRAIT game.c:389
     {TraitId::POKER_WINNER, "game.c", 432, "HAS"}, // HAS_TRAIT game.c:432
-    {TraitId::THREE_POINT_LIT, "main.cpp", 1413, "HAS"}, // HAS_TRAIT main.cpp:1413
-    {TraitId::THREE_POINT_LIT, "main.cpp", 2088, "HAS"}, // HAS_TRAIT main.cpp:2088
-    {TraitId::THREE_POINT_LIT, "main.cpp", 2093, "ADD"}, // ADD_TRAIT main.cpp:2093
-    {TraitId::THREE_POINT_LIT, "main.cpp", 2098, "RM"}, // RM_TRAIT main.cpp:2098
+    {TraitId::THREE_POINT_LIT, "main.cpp", 1421, "HAS"}, // HAS_TRAIT main.cpp:1421
+    {TraitId::THREE_POINT_LIT, "main.cpp", 2096, "HAS"}, // HAS_TRAIT main.cpp:2096
+    {TraitId::THREE_POINT_LIT, "main.cpp", 2101, "ADD"}, // ADD_TRAIT main.cpp:2101
+    {TraitId::THREE_POINT_LIT, "main.cpp", 2106, "RM"}, // RM_TRAIT main.cpp:2106
     {TraitId::WSAD, "cmds.inc", 24, "ADD"}, // ADD_TRAIT cmds.inc:24
     {TraitId::WSAD, "main.cpp", 580, "HAS"}, // HAS_TRAIT main.cpp:580
-    {TraitId::WSAD, "main.cpp", 972, "HAS"}, // HAS_TRAIT main.cpp:972
+    {TraitId::WSAD, "main.cpp", 980, "HAS"}, // HAS_TRAIT main.cpp:980
 };
 /// @brief Number of entries in TRAIT_SITES.
 constexpr int TRAIT_SITE_COUNT = 80;

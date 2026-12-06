@@ -1,5 +1,5 @@
 -- ============================================================
--- poker scene (rules live in src/scratch/entity_demo/game.c)
+-- poker scene, desktop only (rules live in src/scratch/entity_demo/game.c)
 -- a dealer marker with poker_table and three seats with poker_player.
 -- game.c puts the deck beside the table on the first frame.
 -- play a hand step by step from the console with poker_next().

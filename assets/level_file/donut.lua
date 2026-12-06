@@ -1,5 +1,5 @@
 -- ============================================================
--- splat cloud scene, donut version: the same splatted cloud as cloud.lua, but the SDF is a
+-- splat cloud scene, donut version: the same splatted cloud as desktop_only/cloud.lua, but the SDF is a
 -- torus lying flat instead of the blobs. The noise still eats at it, so it stays cloudy.
 --   cloud_param("donut_radius", 7)      ring radius
 --   cloud_param("donut_thickness", 3)   tube radius

@@ -195,6 +195,8 @@ function(game_embed_files GAME_NAME)
     foreach(f ${ARGN})
       target_link_options(${GAME_NAME} PRIVATE "SHELL:--embed-file ${CMAKE_SOURCE_DIR}/${f}@${f}")
     endforeach()
+    # any folder named desktop_only inside an embedded directory stays out of the web build
+    target_link_options(${GAME_NAME} PRIVATE "SHELL:--exclude-file *desktop_only*")
   endif()
 endfunction()
 

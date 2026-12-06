@@ -217,7 +217,7 @@ inline Camera3D default_camera() {
 }
 
 // Level files: Lua scripts that build a scene. See load_pending_level().
-inline constexpr const char* LEVEL_DIR = "assets/level_file";
+inline constexpr const char* LEVEL_DIR = "assets/level_file"; // desktop_only/ in it is not in the web build
 inline constexpr const char* DEFAULT_LEVEL = "donut.lua"; // on the web its cloud and grass come from assets/baked
 
 struct State {
@@ -798,12 +798,20 @@ inline void load_pending_level() {
   TraceLog(ok ? LOG_INFO : LOG_WARNING, "level: %s %s", name.c_str(), ok ? "loaded" : "FAILED");
 }
 
-/** @brief The *.lua file names in LEVEL_DIR, sorted. */
+/**
+ * @brief The *.lua files under LEVEL_DIR, sorted, as paths relative to it (what request_level()
+ *        takes). Subfolders are included: LEVEL_DIR/desktop_only holds the levels the web build
+ *        leaves out (see game_embed_files in CMakeLists.txt), so there they are simply not listed.
+ */
 inline std::vector<std::string> list_levels() {
   std::vector<std::string> names;
-  FilePathList files = LoadDirectoryFilesEx(LEVEL_DIR, ".lua", false);
-  for (unsigned int i = 0; i < files.count; i++)
-    names.push_back(GetFileName(files.paths[i]));
+  FilePathList files = LoadDirectoryFilesEx(LEVEL_DIR, ".lua", true);
+  const size_t prefix = std::string(LEVEL_DIR).size() + 1;
+  for (unsigned int i = 0; i < files.count; i++) {
+    std::string path = files.paths[i];
+    std::replace(path.begin(), path.end(), '\\', '/');
+    names.push_back(path.size() > prefix ? path.substr(prefix) : path);
+  }
   UnloadDirectoryFiles(files);
   std::sort(names.begin(), names.end());
   return names;

@@ -4,7 +4,7 @@
  *
  * The cloud itself is src/mylibs/splat_cloud.hpp (compute-shader SDF -> splat buffer -> one
  * instanced sphere draw); this is just a window, an orbit camera and its settings panel.
- * The same cloud is available in entity_demo through assets/level_file/cloud.lua.
+ * The same cloud is available in entity_demo through assets/level_file/desktop_only/cloud.lua.
  *
  * Desktop only: needs GL 4.3 for compute shaders. Run from the project root so assets/ resolves.
  *
