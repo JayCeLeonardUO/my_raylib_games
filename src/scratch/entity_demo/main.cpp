@@ -172,7 +172,7 @@ template <> struct hash<Pair> {
 // GameCtxAPI
 // ============================================================================
 
-#include "non_entitys.c" // every non-entity (three-point lighting, fog, sun, sun glints): the one include for them
+#include "non_entitys.c" // every non-entity (three-point lighting, ground, fog, sun, sun glints): the one include for them
 
 namespace GameCtxAPI { // TODO: this namespace is annoying. now that I look at it with fresh eyes.
 // I could not find the update via the outline. it was hidden
@@ -288,6 +288,9 @@ struct State {
   // ---- three-point lighting: the scheme, light values and shaders lit geometry is drawn with ----
   ThreePointLight::three_point_lighting_data three_point;
 
+  // ---- the ground: one flat slab, drawn with the three-point lighting ----
+  ground_data ground;
+
   // ---- the sun: a world position other things react to ----
   sun_data sun;
 
@@ -305,34 +308,11 @@ struct State {
 inline State ctx; // Im not using a namspace becuse namespaces broke my reflection scripts
 // when parsing they want structs
 
-// ---- ground platform: one flat slab lit by the three-point shader, with a procedural
-// noise normal map so the key/fill/rim colors read across the surface ----
-inline Model ground = {0}; // TODO: should be put on entity_things
-inline Texture2D ground_normal_map = {0};
-inline constexpr float GROUND_SIZE = 60.0f;
-inline constexpr float GROUND_THICKNESS = 0.4f;
-inline constexpr float GROUND_TOP_Y = -0.1f; // same height the old tiles sat at
-
-inline void init_ground() { // TODO: move things like this into procedural_assets.c
-  Mesh slab = GenMeshCube(GROUND_SIZE, GROUND_THICKNESS, GROUND_SIZE);
-  GenMeshTangents(&slab); // the normal map needs a tangent frame
-  ground = LoadModelFromMesh(slab);
-  ground_normal_map = NormalMapUtils::make_noise_normal_map(1024, 0.9f);
-  ground.materials[0].maps[MATERIAL_MAP_DIFFUSE].color = Color{76, 78, 86, 255};
-  ground.materials[0].maps[MATERIAL_MAP_NORMAL].texture = ground_normal_map;
-}
-
 // TODO:: this should be in the state ctx so I dont have to chase down when reloading level.
 // should be an arena.
 
 inline SplatCloud::System cloud; // compute-shader SDF cloud drawn as instanced spheres; level state
 inline SplatCloud::System grass; // the same system with shape 2 (grass tufts); set up by a level
-
-inline void unload_ground() {
-  ground.materials[0].maps[MATERIAL_MAP_NORMAL].texture = Texture2D{0}; // owned below
-  UnloadTexture(ground_normal_map);
-  UnloadModel(ground);
-}
 
 #include "entity_groups.hpp"
 
@@ -1391,7 +1371,7 @@ int main() {
   rlImGuiSetup(true);
   RenderAPI::init();
   ThreePointLight::init(GameCtxAPI::ctx.three_point);
-  GameCtxAPI::init_ground();
+  ground_init(GameCtxAPI::ctx.ground);
   GameCtxAPI::ctx.particles.init();
   sun_glints_init(GameCtxAPI::ctx.sun_glints);
 
@@ -1444,7 +1424,7 @@ int main() {
   GameCtxAPI::cloud.unload();
   GameCtxAPI::grass.unload();
   GameCtxAPI::ctx.particles.unload();
-  GameCtxAPI::unload_ground();
+  ground_unload(GameCtxAPI::ctx.ground);
   ThreePointLight::shutdown(GameCtxAPI::ctx.three_point);
   RenderAPI::shutdown();
   ModelAPI::unload_all();

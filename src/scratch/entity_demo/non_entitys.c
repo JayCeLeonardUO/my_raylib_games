@@ -10,6 +10,7 @@
 inline constexpr int MAX_POINT_LIGHTS = 6;
 
 #include "non_entitys/three_point_lighting.c" // ThreePointLight::three_point_lighting_data -> ctx.three_point
+#include "non_entitys/ground.c"               // ground_data -> ctx.ground (needs three_point_lighting.c)
 #include "non_entitys/vfog.c"                 // VFog -> ctx.v_fog
 #include "non_entitys/sun.c"                  // sun_data -> ctx.sun
 #include "non_entitys/sun_glints.c"           // sun_glints_data -> ctx.sun_glints (needs sun.c, and

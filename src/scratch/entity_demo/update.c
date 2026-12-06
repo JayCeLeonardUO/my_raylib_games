@@ -516,7 +516,7 @@ inline void update() {
     ClearBackground(BLANK);
     rlDisableColorBlend(); // both targets are written as-is
     BeginMode3D(ctx.camera);
-    draw_gbuffer(ground, MatrixTranslate(0, GROUND_TOP_Y - GROUND_THICKNESS * 0.5f, 0));
+    draw_gbuffer(ctx.ground.model, MatrixTranslate(0, GROUND_TOP_Y - GROUND_THICKNESS * 0.5f, 0));
     for (auto& e : ctx.entities) {
       if (!e.render.visible || !e.model.valid() || HAS_TRAIT(e, BLOOM) ||
           HAS_TRAIT(e, IS_BILLBOARD))
@@ -536,8 +536,7 @@ inline void update() {
 
   RenderAPI::layer_start(RenderLayer::Background, ctx.camera);
   ThreePointLight::begin_frame(ctx.three_point, ctx.camera);
-  ThreePointLight::draw_model(ctx.three_point, ground,
-                              MatrixTranslate(0, GROUND_TOP_Y - GROUND_THICKNESS * 0.5f, 0));
+  ground_draw(ctx); // non_entitys/ground.c
   // debug: the ground again with the point-light shader (see the entity overlay below). The
   // patches the shadow casters hide from the light stay untinted, which is what shows the shadows.
   bool lit_debug = want_tint && !ctx.point_lights.deferred;     // forward: redraw the meshes
@@ -547,8 +546,8 @@ inline void update() {
     rlSetBlendFactorsSeparate(RL_SRC_ALPHA, RL_ONE_MINUS_SRC_ALPHA, RL_ZERO, RL_ONE, RL_FUNC_ADD,
                               RL_FUNC_ADD);
     BeginBlendMode(BLEND_CUSTOM_SEPARATE);
-    for (int m = 0; m < ground.meshCount; m++)
-      DrawMesh(ground.meshes[m], litDebugMaterial,
+    for (int m = 0; m < ctx.ground.model.meshCount; m++)
+      DrawMesh(ctx.ground.model.meshes[m], litDebugMaterial,
                MatrixTranslate(0, GROUND_TOP_Y - GROUND_THICKNESS * 0.5f, 0));
     EndBlendMode();
   }

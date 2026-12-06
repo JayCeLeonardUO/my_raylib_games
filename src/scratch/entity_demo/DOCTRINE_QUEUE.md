@@ -20,7 +20,7 @@ The id is what the factory is given: `python3`-free, just the workflow argument,
 
 ## Non-entities
 
-### [ ] N1 ground
+### [x] N1 ground
 - Now: `ground` and `ground_normal_map` globals, `init_ground()`, `unload_ground()`, the `GROUND_*` constants (`main.cpp`, "ground platform" section). Drawn in `update.c` three times: in the G-buffer pass, in the `Background` layer with `ThreePointLight::draw_model`, and again in the point-light debug overlay.
 - Target: `non_entitys/ground.c`. `struct ground_data { Model model; Texture2D normal_map; }` as `ctx.ground`. `ground_init(ground_data&)`, `ground_unload(ground_data&)`, `ground_draw(const GroundCtx auto& ctx)` for the three-point draw in the `Background` layer.
 - Needs from ctx: `ground`, `three_point` (`HasThreePoint`).
@@ -108,3 +108,5 @@ Things seen while converting that are not a doctrine move. Add to this list inst
 - `non_entitys/vfog.c` predates the naming and exact-type rules (`VFog`, `convertible_to`).
 - `sun_glints_compute_gpu` looks up its uniform locations every frame.
 - `group_names` (`main.cpp`) is a loose name table; constant in practice.
+- The old `ground` global carried `// TODO: should be put on entity_things` (make the ground an entity). The global is gone with N1, so the note is kept here; `ground_init` still carries its `TODO: move things like this into procedural_assets.c`.
+- `GROUND_SIZE`, `GROUND_THICKNESS`, `GROUND_TOP_Y` are still loose constants and the slab transform `MatrixTranslate(0, GROUND_TOP_Y - GROUND_THICKNESS * 0.5f, 0)` is written out three times (`ground_draw`, the G-buffer pass, the point-light debug overlay).
