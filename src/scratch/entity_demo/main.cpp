@@ -307,6 +307,9 @@ struct State {
   // ---- levels ----
   std::string current_level; // file name in LEVEL_DIR of the level that is loaded
   std::string pending_level; // set to request a level; frame() applies it (load_pending_level)
+
+  // ---- dev-tools flags ----
+  bool show_lua_history = false; // toggled from the Scene panel's dev tools
 };
 
 inline State ctx; // Im not using a namspace becuse namespaces broke my reflection scripts
@@ -807,8 +810,6 @@ inline std::vector<std::string> list_levels() {
  * @brief Draw the ImGui debug panels: scene inspector, entity list,
  *        selected entity properties, trait registry, and game console.
  */
-inline bool show_lua_history = false; // toggled from the Scene panel's dev tools
-
 inline void draw_imgui() {
   rlImGuiBegin();
   if (ImGui::Begin("Scene")) {
@@ -853,8 +854,8 @@ inline void draw_imgui() {
     // dev tools
     //
 
-    if (ImGui::Button(show_lua_history ? "Hide Lua history" : "Show Lua history"))
-      show_lua_history = !show_lua_history;
+    if (ImGui::Button(ctx.show_lua_history ? "Hide Lua history" : "Show Lua history"))
+      ctx.show_lua_history = !ctx.show_lua_history;
     ImGui::SameLine();
     if (ImGui::Button(GameConsoleAPI::visible() ? "Hide console" : "Show console (~)"))
       GameConsoleAPI::toggle_visible();
@@ -1256,7 +1257,7 @@ inline void draw_imgui() {
   //
 
   GameConsoleAPI::draw_imgui();
-  LuaImGui::draw_history(&show_lua_history);
+  LuaImGui::draw_history(&ctx.show_lua_history);
   rlImGuiEnd();
 }
 

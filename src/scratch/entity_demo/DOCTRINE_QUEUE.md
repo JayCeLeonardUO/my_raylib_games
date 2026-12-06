@@ -43,7 +43,7 @@ The id is what the factory is given as its argument, e.g. `["N2", "S10"]`.
 - Target: `non_entitys/camera_controller.c`. `struct camera_controller_data` for the tweakables as `ctx.camera_controller`; `camera_controller_update(CameraControllerCtx auto& ctx)`.
 - Needs from ctx: `camera`, `camera_controller`.
 
-### [ ] N5 show_lua_history
+### [x] N5 show_lua_history
 - Now: loose `show_lua_history` bool (`main.cpp`), toggled in the Scene panel's dev tools, read where `LuaImGui::draw_history` is called.
 - Target: a member of `State` (dev-tools flags). No new file.
 - Allowlist: remove `show_lua_history`.
@@ -100,3 +100,4 @@ Things seen while converting that are not a doctrine move. Add to this list inst
 - `GROUND_SIZE`, `GROUND_THICKNESS`, `GROUND_TOP_Y` are still loose constants and the slab transform `MatrixTranslate(0, GROUND_TOP_Y - GROUND_THICKNESS * 0.5f, 0)` is written out three times (`ground_draw`, the G-buffer pass, the point-light debug overlay).
 - `main.cpp`, just below `inline State ctx;`: the comment `TODO:: this should be in the state ctx so I dont have to chase down when reloading level. should be an arena.` now has nothing under it. It used to head the loose `particles`, `glints`, `cloud` and `grass` globals, all of which are on `ctx` since N2; only its "should be an arena" half is still open.
 - `reset_level()` resets `ctx.cloud` and `ctx.grass` by hand, member by member with the rest of `State`; nothing checks that a new `State` member is reset there.
+- `reset_level()` does not reset `ctx.show_lua_history`, so the Lua history window stays open across a level load, as it did when the flag was a loose global. `tools/doctrine_allow.json` `main_globals` is now empty.
